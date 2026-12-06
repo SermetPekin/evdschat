@@ -1,6 +1,6 @@
 # EVDSChat
 
-[![CI](https://github.com/SermetPekin/evdschat/actions/workflows/ci.yml/badge.svg)](https://github.com/SermetPekin/evdschat/actions/workflows/ci.yml)
+[![CI](https://github.com/SermetPekin/evdschat/actions/workflows/ci.yml/badge.svg?1)](https://github.com/SermetPekin/evdschat/actions/workflows/ci.yml?1)
 [![Publish to PyPI](https://github.com/SermetPekin/evdschat/actions/workflows/pub.yml/badge.svg)](https://github.com/SermetPekin/evdschat/actions/workflows/pub.yml)
 [![PyPI version](https://img.shields.io/pypi/v/evdschat?color=0F766E)](https://pypi.org/project/evdschat/)
 [![Python versions](https://img.shields.io/pypi/pyversions/evdschat)](https://pypi.org/project/evdschat/)
