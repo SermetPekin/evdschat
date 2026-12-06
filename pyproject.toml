@@ -14,10 +14,14 @@ license-files = ["LICENSE"]
 keywords = ["economics", "evds", "tcmb", "cbrt", "turkey", "streamlit", "mcp", "seasonal-adjustment", "jdemetra", "tramo-seats"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Framework :: Streamlit",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Intended Audience :: Financial and Insurance Industry",
     "Intended Audience :: Science/Research",
     "Topic :: Office/Business :: Financial",
+    "Topic :: Scientific/Engineering :: Information Analysis",
 ]
 dependencies = [
     "evdspy>=2.4.1,<3",
