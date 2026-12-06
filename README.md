@@ -418,7 +418,54 @@ Exports are local snapshots, not an incremental database or scheduled job.
 
 ## Python usage
 
-Load credentials before calling `evdspy` (or let `paths.load_env()` populate `os.environ`, which `evdspy 2.4+` reads lazily per request).
+Use `evdschat.calc(...)` to evaluate the exact same formula syntax directly from Python — no AI key required, only `EVDS_API_KEY`. It automatically reads `.env`, fetches EVDS metadata, computes calendar lookback windows, aligns frequencies, scales units, and evaluates locally.
+
+**Formula string or multi-line block** (supports `#` comments and `_`-prefixed helper variables):
+
+```python
+import evdschat
+
+# Single expression
+res = evdschat.calc('pct_change(series("SERIES_A"), 12)', start="2020-01-01")
+print(res.df.tail())
+
+# Multi-line block -> period-indexed DataFrame with one column per output
+res = evdschat.calc(
+    """
+    # Reusable private helper (omitted from output columns)
+    _idx  = series("SERIES_A")
+    yoy   = pct_change(_idx, 12)
+    sa_x  = sa(series("SERIES_B"))
+    """,
+    start="2020-01-01",
+    end="2025-12-31",
+)
+print(res["yoy"].tail())
+```
+
+**Composable Python helpers** (lazy expressions that compile to the same safe AST formula):
+
+```python
+from evdschat import calc, pct_change, sa, series
+
+yoy = pct_change(series("SERIES_A"), 12)
+sa_mom = pct_change(sa(series("SERIES_B")), 1)
+res = calc({"YoY": yoy, "SA MoM": sa_mom}, start="2020-01-01")
+```
+
+All formula helpers are exported at the top level: `series`, `lag`, `pct_change`, `rolling_mean`, `rolling_sum`, `rebase`, `real`, `sa`, and `trend`. Pass `data=df` to `calc(...)` to evaluate against a local DataFrame offline.
+
+**Natural-language research from Python** (requires AI key + TCMB MCP login):
+
+```python
+import evdschat
+
+outcome = evdschat.ask("Annual consumer price inflation", start="2020-01-01")
+print(outcome.proposal.formula)          # reuse later in evdschat.calc(...)
+print(outcome.calculation.output_frame())
+```
+
+**Low-level CSV export / raw EVDS helpers:**
 
 ```python
 from datetime import date
