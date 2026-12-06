@@ -13,10 +13,10 @@ html_theme.sidebar_secondary.remove: true
   </p>
   <div class="evds-pill-row">
     <span class="evds-pill">Search-first Dashboard</span>
+    <span class="evds-pill">Free Formula Playground</span>
     <span class="evds-pill">Zero-AI Python DSL</span>
     <span class="evds-pill">Powered by evdspy &amp; demetrapy</span>
     <span class="evds-pill">OpenAI · Gemini · Claude · Mistral</span>
-    <span class="evds-pill">100% Local Calculations</span>
   </div>
 </div>
 
@@ -30,12 +30,13 @@ html_theme.sidebar_secondary.remove: true
 ::::{grid} 1 2 2 2
 :gutter: 3
 
-:::{grid-item-card} Search-First Dashboard
+:::{grid-item-card} Search-First Dashboard & Formula Playground
 :link: dashboard
 :link-type: doc
 
 Ask in plain Turkish or English, refine results in place (*"in USD"*, *"quarterly"*, *"seasonally adjusted"*),
-pin indicators to a live **Macro Monitor**, compare up to 6 series, and export Excel, HTML reports, `.py` scripts, or `.ipynb` notebooks.
+or open the front-and-center **Formula Playground** (with clickable `+ function()` chips and **Open in playground**
+handoff from any AI result) to chart & export EVDS tickers with zero AI calls.
 :::
 
 :::{grid-item-card} Python Formula DSL (`evdschat.calc`)

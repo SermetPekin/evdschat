@@ -10,7 +10,7 @@ evdschat app --port 8502
 
 ## 1. Search-First Home Screen
 
-The home page opens with a clean search composer, one-click macroeconomic examples, and a date-range picker (`5Y`, `10Y`, `2010+`, `2000+`, or custom dates).
+The home page opens with a clean search composer, one-click macroeconomic examples, a date-range picker (`5Y`, `10Y`, `2010+`, `2000+`, or custom dates), and a top-bar **`Formula playground`** button for direct zero-AI EVDS formula work.
 
 <div class="evds-shot">
   <img src="_static/ui-home.svg" alt="EVDSChat search composer and example pills">
@@ -41,11 +41,26 @@ Every calculated indicator card includes:
   - **Formula & assumptions** — exact AST formula, currency/scaling choices, and stock/flow alignment notes
   - **Sources & Evidence** — verified EVDS metadata table and original TCMB MCP discovery excerpts
 
-### Follow-Up Refinements
+### Follow-Up Refinements & Handoff to Formula Playground
 
 Below every result sits a follow-up bar with one-click suggestions (**In USD**, **Quarterly**, **Inflation-adjusted**, **Seasonally adjusted**, **Year-on-year change**, **Last 5 years**). Follow-ups first re-plan using the result's **already verified sources** (no new MCP discovery calls), searching TCMB again only if a new input series (like an exchange rate or CPI index) is needed.
 
-## 3. Macro Monitor, Compare & Saved Library
+Want to remix an AI-discovered formula yourself with **zero extra AI calls**? Click **`Open in playground`** in the top-right action bar of any calculated result card — EVDSChat copies the verified formula(s), target frequency, and any `agg=` downsampling rules straight into the front-and-center **Formula playground**.
+
+## 3. Free Formula Playground (Zero AI)
+
+Click **`Formula playground`** right under the search box to open a front-and-center monospace formula editor immediately below the search bar — **no AI key or TCMB MCP login needed**, only `EVDS_API_KEY`:
+
+<div class="evds-shot">
+  <img src="_static/ui-playground.svg" alt="EVDSChat Formula Playground with starter snippets, function chips, and live chart">
+</div>
+<p class="evds-shot-caption">Front-and-center Formula Playground: write single expressions or multi-line blocks with <code>#</code> comments, insert function templates in one click, and plot or export immediately.</p>
+
+- **Starter snippets**: One-click templates (**KKO (raw vs SA)**, **Tourism YoY**, **KKO spread**, **Annual sum vs mean**) fill the editor and target frequency so you can run an example right away.
+- **Interactive function helpers**: Click `+ series()`, `+ lag()`, `+ pct_change()`, `+ rolling_mean()`, `+ rolling_sum()`, `+ rebase()`, `+ real()`, `+ sa()`, or `+ trend()` to append a template line, or open **`Functions & syntax`** for the full quick-reference table.
+- **Instant outputs**: Click **Run formula** to fetch EVDS metadata and observations locally and inspect **KPI cards**, an interactive **Chart** (**Values** or **Indexed (100)**, auto-indexing when plotting >2 distinct units), the **Data** table with **CSV / Excel** downloads, and **Details** (resolved units, aggregations, canonical formulas, and warnings).
+
+## 4. Macro Monitor, Compare & Saved Library
 
 <div class="evds-shot">
   <img src="_static/ui-monitor.svg" alt="EVDSChat Macro Monitor, Compare Indicators and Saved Library">
@@ -54,13 +69,6 @@ Below every result sits a follow-up bar with one-click suggestions (**In USD**, 
 - **Macro Monitor**: Click **Save & pin** on any indicator to pin a compact live KPI + sparkline card at the top of your workspace.
 - **Compare Indicators**: Put up to 6 saved indicators on one chart in **Values** mode (up to two units on dual axes) or **Indexed (100)** mode (rebased to 100 at their first common period).
 - **Saved Indicators**: Stored locally in `data/indicators.sqlite3`. Each row reloads its latest cached run instantly (`O(1)` lookup, zero downloads); click **Recalculate** or **Refresh all** to fetch fresh observations including historical revisions. Use **Export** / **Import** to share JSON definitions (formulas and verified plans only — never keys or observations).
-
-## 4. Free Formula Playground (Zero AI)
-
-Open **Formula playground · free EVDS box** directly inside the dashboard to write free-form EVDS ticker formulas in a monospace code editor — no AI key or TCMB MCP login needed, only `EVDS_API_KEY`:
-
-- Click starter snippets (**KKO (raw vs SA)**, **Tourism YoY**, **KKO spread**, **Annual sum vs mean**) or type any single expression or multi-line `name = expr` block (`#` comments, `_` helpers, `agg="sum"|"mean"|"last"`).
-- Click **Run formula** to fetch EVDS metadata and observations locally and inspect **KPI cards**, an interactive **Chart** (Values or Indexed-to-100), the **Data** table with CSV/Excel downloads, and **Details** (units, aggregations, canonical formulas, and warnings).
 
 ## 5. Reports, Workbooks & Standalone Code Exports
 

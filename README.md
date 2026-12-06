@@ -20,6 +20,8 @@ Ask about the Turkish economy in plain language — or write concise, reproducib
 
 ![EVDSChat search-first dashboard](https://raw.githubusercontent.com/SermetPekin/evdschat/main/docs/_static/ui-home.png)
 
+![EVDSChat Formula Playground with clickable function chips and live chart](https://raw.githubusercontent.com/SermetPekin/evdschat/main/docs/_static/ui-playground.png)
+
 ![EVDSChat local calculation result with JDemetra+ seasonal adjustment overlay](https://raw.githubusercontent.com/SermetPekin/evdschat/main/docs/_static/ui-result.png)
 
 ## Install
@@ -109,12 +111,7 @@ the search box), and click **Search** (or press Enter).
 Install the updated dependencies with `python -m pip install -e .`, then restart
 Streamlit.
 
-- **Formula playground · free EVDS box** gives you a single monospace code box
-  (with starter snippets) where you can write any EVDS ticker expression or
-  multi-line `name = expr` block (`#` comments, `_` helpers, and per-series
-  `agg="sum"|"mean"|"last"`) and immediately get KPI cards, an interactive chart
-  (Values or Indexed-to-100), data table, and CSV/Excel downloads — **zero AI
-  calls**, only `EVDS_API_KEY`.
+- **Formula playground** (launched directly from the **`Formula playground`** button under the search box, or via **`Open in playground`** on any AI result card) gives you a front-and-center monospace code box with starter snippets, clickable `+ series()` / `+ lag()` / `+ pct_change()` / `+ rolling_mean()` / `+ rolling_sum()` / `+ rebase()` / `+ real()` / `+ sa()` / `+ trend()` insert chips, a **`Functions & syntax`** reference popover, KPI cards, an interactive chart (Values or Indexed-to-100), and CSV/Excel downloads — **zero AI calls**, only `EVDS_API_KEY`.
 - **Write your own formula** builds a saved indicator plan directly from any EVDS
   ticker formula with **no AI key required**.
 

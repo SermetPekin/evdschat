@@ -54,23 +54,26 @@
 
   <!-- Example Pills Row -->
   <g class="ui-font" font-size="13" font-weight="500">
-    <rect x="148" y="406" width="132" height="32" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
-    <text x="214" y="427" text-anchor="middle" fill="#132022">Annual inflation</text>
+    <rect x="86" y="406" width="128" height="32" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
+    <text x="150" y="427" text-anchor="middle" fill="#132022">Annual inflation</text>
 
-    <rect x="290" y="406" width="144" height="32" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
-    <text x="362" y="427" text-anchor="middle" fill="#132022">Policy rate vs CPI</text>
+    <rect x="222" y="406" width="140" height="32" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
+    <text x="292" y="427" text-anchor="middle" fill="#132022">Policy rate vs CPI</text>
 
-    <rect x="444" y="406" width="174" height="32" rx="16" fill="#F0FDFA" stroke="#14B8A6"/>
-    <text x="531" y="427" text-anchor="middle" fill="#0F766E">Seasonally adjusted IP</text>
+    <rect x="370" y="406" width="168" height="32" rx="16" fill="#F0FDFA" stroke="#14B8A6"/>
+    <text x="454" y="427" text-anchor="middle" fill="#0F766E">Seasonally adjusted IP</text>
 
-    <rect x="628" y="406" width="148" height="32" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
-    <text x="702" y="427" text-anchor="middle" fill="#132022">USD/TRY &amp; EUR/TRY</text>
+    <rect x="546" y="406" width="144" height="32" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
+    <text x="618" y="427" text-anchor="middle" fill="#132022">USD/TRY &amp; EUR/TRY</text>
 
-    <rect x="786" y="406" width="160" height="32" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
-    <text x="866" y="427" text-anchor="middle" fill="#132022">Current account / GDP</text>
+    <rect x="698" y="406" width="154" height="32" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
+    <text x="775" y="427" text-anchor="middle" fill="#132022">Current account / GDP</text>
 
-    <rect x="958" y="406" width="102" height="32" rx="10" fill="#F4F7F7" stroke="#DCE4E5"/>
-    <text x="1009" y="427" text-anchor="middle" fill="#47595C">2010 – 2026</text>
+    <rect x="860" y="406" width="96" height="32" rx="10" fill="#F4F7F7" stroke="#DCE4E5"/>
+    <text x="908" y="427" text-anchor="middle" fill="#47595C">2010 – 2026</text>
+
+    <rect x="964" y="406" width="154" height="32" rx="10" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.4"/>
+    <text x="1041" y="427" text-anchor="middle" fill="#0F766E" font-weight="600">&lt;/&gt; Formula playground</text>
   </g>
 
   <!-- Collapsible Formula Editor Strip -->

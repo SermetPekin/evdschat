@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760" role="img" aria-label="EVDSChat Formula Playground free EVDS editor with function helper chips and live chart">
+  <defs>
+    <filter id="pgShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#132022" flood-opacity="0.06"/>
+    </filter>
+    <style>
+      .ui-font { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+      .mono-font { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+    </style>
+  </defs>
+
+  <!-- Browser Window -->
+  <rect x="0" y="0" width="1200" height="760" rx="14" fill="#F8FAFA"/>
+  <rect x="0" y="0" width="1200" height="44" rx="14" fill="#F1F5F5"/>
+  <rect x="0" y="30" width="1200" height="14" fill="#F1F5F5"/>
+  <line x1="0" y1="44" x2="1200" y2="44" stroke="#DCE4E5"/>
+  <circle cx="24" cy="22" r="6" fill="#F87171"/>
+  <circle cx="44" cy="22" r="6" fill="#FBBF24"/>
+  <circle cx="64" cy="22" r="6" fill="#34D399"/>
+  <text x="600" y="27" text-anchor="middle" class="mono-font" font-size="12" fill="#647477">EVDSChat · Formula Playground (Zero AI)</text>
+
+  <!-- Main Playground Card -->
+  <g filter="url(#pgShadow)">
+    <rect x="44" y="64" width="1112" height="664" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
+  </g>
+
+  <!-- Header -->
+  <text x="74" y="106" class="ui-font" font-size="21" font-weight="700" fill="#132022">&lt;/&gt;  Formula playground</text>
+  <rect x="314" y="86" width="166" height="24" rx="12" fill="#ECFDF5"/>
+  <text x="397" y="102" text-anchor="middle" class="ui-font" font-size="12" font-weight="600" fill="#15803D">Zero AI · Free EVDS box</text>
+  <rect x="1062" y="84" width="68" height="28" rx="8" fill="#F4F7F7"/>
+  <text x="1096" y="102" text-anchor="middle" class="ui-font" font-size="12" font-weight="600" fill="#47595C">✕ Close</text>
+
+  <!-- Starter Snippets + Functions & syntax Popover Button -->
+  <g class="ui-font" font-size="12" font-weight="500">
+    <rect x="74" y="124" width="126" height="28" rx="14" fill="#F4F7F7" stroke="#DCE4E5"/>
+    <text x="137" y="142" text-anchor="middle" fill="#132022">KKO (raw vs SA)</text>
+
+    <rect x="208" y="124" width="104" height="28" rx="14" fill="#F0FDFA" stroke="#14B8A6"/>
+    <text x="260" y="142" text-anchor="middle" fill="#0F766E" font-weight="600">Tourism YoY</text>
+
+    <rect x="320" y="124" width="96" height="28" rx="14" fill="#F4F7F7" stroke="#DCE4E5"/>
+    <text x="368" y="142" text-anchor="middle" fill="#132022">KKO spread</text>
+
+    <rect x="424" y="124" width="144" height="28" rx="14" fill="#F4F7F7" stroke="#DCE4E5"/>
+    <text x="496" y="142" text-anchor="middle" fill="#132022">Annual sum vs mean</text>
+
+    <rect x="974" y="124" width="156" height="28" rx="8" fill="#FFFFFF" stroke="#DCE4E5"/>
+    <text x="1052" y="142" text-anchor="middle" fill="#0F766E" font-weight="600">Functions &amp; syntax ▾</text>
+  </g>
+
+  <!-- Insert Function Helper Chips -->
+  <g class="mono-font" font-size="11" fill="#47595C">
+    <rect x="74" y="160" width="84" height="24" rx="12" fill="#F8FAFA" stroke="#DCE4E5"/>
+    <text x="116" y="176" text-anchor="middle">+ series()</text>
+
+    <rect x="164" y="160" width="68" height="24" rx="12" fill="#F8FAFA" stroke="#DCE4E5"/>
+    <text x="198" y="176" text-anchor="middle">+ lag()</text>
+
+    <rect x="238" y="160" width="110" height="24" rx="12" fill="#F8FAFA" stroke="#DCE4E5"/>
+    <text x="293" y="176" text-anchor="middle">+ pct_change()</text>
+
+    <rect x="354" y="160" width="122" height="24" rx="12" fill="#F8FAFA" stroke="#DCE4E5"/>
+    <text x="415" y="176" text-anchor="middle">+ rolling_mean()</text>
+
+    <rect x="482" y="160" width="116" height="24" rx="12" fill="#F8FAFA" stroke="#DCE4E5"/>
+    <text x="540" y="176" text-anchor="middle">+ rolling_sum()</text>
+
+    <rect x="604" y="160" width="84" height="24" rx="12" fill="#F8FAFA" stroke="#DCE4E5"/>
+    <text x="646" y="176" text-anchor="middle">+ rebase()</text>
+
+    <rect x="694" y="160" width="72" height="24" rx="12" fill="#F8FAFA" stroke="#DCE4E5"/>
+    <text x="730" y="176" text-anchor="middle">+ real()</text>
+
+    <rect x="772" y="160" width="62" height="24" rx="12" fill="#F8FAFA" stroke="#DCE4E5"/>
+    <text x="803" y="176" text-anchor="middle">+ sa()</text>
+
+    <rect x="840" y="160" width="80" height="24" rx="12" fill="#F8FAFA" stroke="#DCE4E5"/>
+    <text x="880" y="176" text-anchor="middle">+ trend()</text>
+  </g>
+
+  <!-- Monospace Formula Code Box -->
+  <rect x="74" y="196" width="1056" height="128" rx="12" fill="#F4F7F7" stroke="#14B8A6" stroke-width="1.6"/>
+  <g class="mono-font" font-size="13.5">
+    <text x="94" y="222" fill="#647477"># Germany &amp; France monthly tourist arrivals (YoY %)</text>
+    <text x="94" y="246" fill="#1E3A3D">_de = <tspan fill="#0F766E" font-weight="600">series</tspan>("TP.TURIZMYZSY.GK378331476")</text>
+    <text x="94" y="268" fill="#1E3A3D">_fr = <tspan fill="#0F766E" font-weight="600">series</tspan>("TP.TURIZMYZSY.GK378331474")</text>
+    <text x="94" y="290" fill="#1E3A3D">germany_yoy = <tspan fill="#1D4ED8" font-weight="600">pct_change</tspan>(_de, 12)</text>
+    <text x="94" y="312" fill="#1E3A3D">france_yoy  = <tspan fill="#1D4ED8" font-weight="600">pct_change</tspan>(_fr, 12)</text>
+  </g>
+
+  <!-- Controls Bar -->
+  <rect x="74" y="336" width="212" height="34" rx="9" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="90" y="357" class="ui-font" font-size="13" fill="#132022">Auto (finest common)  ▾</text>
+
+  <rect x="304" y="344" width="32" height="18" rx="9" fill="#0F766E"/>
+  <circle cx="327" cy="353" r="7" fill="#FFFFFF"/>
+  <text x="344" y="358" class="ui-font" font-size="13" fill="#47595C">Scale EVDS units</text>
+
+  <rect x="992" y="336" width="138" height="34" rx="9" fill="#0F766E"/>
+  <text x="1061" y="358" text-anchor="middle" class="ui-font" font-size="13" font-weight="600" fill="#FFFFFF">▶  Run formula</text>
+
+  <!-- Result Panel Inside Playground -->
+  <rect x="74" y="388" width="1056" height="318" rx="14" fill="#FCFEFE" stroke="#DCE4E5"/>
+
+  <!-- KPI Row -->
+  <rect x="94" y="406" width="498" height="76" rx="10" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="112" y="428" class="ui-font" font-size="12" font-weight="600" fill="#647477">germany_yoy</text>
+  <text x="112" y="464" class="ui-font" font-size="26" font-weight="700" fill="#132022">8.42</text>
+  <text x="184" y="464" class="ui-font" font-size="13" fill="#0F766E">+1.15 · Dec 2025 · %</text>
+
+  <rect x="612" y="406" width="498" height="76" rx="10" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="630" y="428" class="ui-font" font-size="12" font-weight="600" fill="#647477">france_yoy</text>
+  <text x="630" y="464" class="ui-font" font-size="26" font-weight="700" fill="#132022">11.30</text>
+  <text x="716" y="464" class="ui-font" font-size="13" fill="#2563EB">+2.40 · Dec 2025 · %</text>
+
+  <!-- Tabs: Chart | Data | Details -->
+  <line x1="94" y1="516" x2="1110" y2="516" stroke="#DCE4E5"/>
+  <g class="ui-font" font-size="13" font-weight="600">
+    <text x="112" y="508" fill="#0F766E">Chart</text>
+    <rect x="94" y="514" width="70" height="3" rx="1.5" fill="#0F766E"/>
+    <text x="190" y="508" fill="#647477" font-weight="500">Data (CSV / Excel)</text>
+    <text x="334" y="508" fill="#647477" font-weight="500">Details</text>
+  </g>
+  <rect x="964" y="492" width="146" height="22" rx="7" fill="#F4F7F7"/>
+  <rect x="966" y="494" width="66" height="18" rx="5" fill="#0F766E"/>
+  <text x="999" y="507" text-anchor="middle" class="ui-font" font-size="11" font-weight="600" fill="#FFFFFF">Values</text>
+  <text x="1070" y="507" text-anchor="middle" class="ui-font" font-size="11" fill="#47595C">Indexed</text>
+
+  <!-- Dual Line Chart -->
+  <line x1="120" y1="554" x2="1096" y2="554" stroke="#EDF2F2"/>
+  <line x1="120" y1="604" x2="1096" y2="604" stroke="#EDF2F2"/>
+  <line x1="120" y1="654" x2="1096" y2="654" stroke="#DCE4E5" stroke-dasharray="4,4"/>
+  <text x="110" y="658" text-anchor="end" class="mono-font" font-size="10" fill="#8DA1A5">0%</text>
+  <polyline points="140,630 240,590 340,572 440,602 540,584 640,598 740,576 840,592 940,582 1080,574"
+            fill="none" stroke="#0F766E" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="140,618 240,564 340,588 440,570 540,556 640,580 740,562 840,574 940,560 1080,548"
+            fill="none" stroke="#2563EB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <g class="ui-font" font-size="11" font-weight="600">
+    <line x1="132" y1="538" x2="152" y2="538" stroke="#0F766E" stroke-width="2.8"/>
+    <text x="158" y="542" fill="#132022">germany_yoy</text>
+    <line x1="258" y1="538" x2="278" y2="538" stroke="#2563EB" stroke-width="2.8"/>
+    <text x="284" y="542" fill="#132022">france_yoy</text>
+  </g>
+</svg>

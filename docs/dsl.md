@@ -3,8 +3,8 @@
 EVDSChat exposes its safe local formula engine directly to Python through **`evdschat.calc(...)`**, composable lazy expression builders, and **`evdschat.ask(...)`**.
 
 :::{note}
-**Zero AI key required for `evdschat.calc(...)`.**
-Only `EVDS_API_KEY` is needed (automatically loaded from `.env` via `paths.load_env()`). Pass `data=df` to evaluate formulas completely offline against a local pandas DataFrame.
+**Zero AI key required for `evdschat.calc(...)` and the dashboard Formula Playground.**
+Only `EVDS_API_KEY` is needed (automatically loaded from `.env` via `paths.load_env()`). Pass `data=df` to evaluate formulas completely offline against a local pandas DataFrame, or click **`Formula playground`** in `evdschat app` to run the exact same syntax interactively with live charts and CSV/Excel export (see {doc}`dashboard`).
 :::
 
 ## Three Ways to Write Formulas
