@@ -1,93 +1,485 @@
-[![Python package](https://github.com/SermetPekin/evdschat/actions/workflows/python-package.yml/badge.svg?2)](https://github.com/SermetPekin/evdschat/actions/workflows/python-package.yml?2) [![PyPI](https://img.shields.io/pypi/v/evdschat)](https://img.shields.io/pypi/v/evdschat) ![](https://img.shields.io/badge/python-3.10+-blue.svg)   [![Downloads](https://static.pepy.tech/badge/evdschat)](https://pepy.tech/project/evdschat) [![Downloads](https://static.pepy.tech/badge/evdschat/month)](https://pepy.tech/project/evdschat) [![Downloads](https://pepy.tech/badge/evdschat/week)](https://pepy.tech/project/evdschat)
+Seri Açıklamaları		
+TP.FDVY01	A.Varlıklar-Düzey	Gözlem Değeri: Bitiş
+TP.FDVY12	B.Yükümlülükler-Düzey	Gözlem Değeri: Bitiş
+TP.FDVY37	C.Net Döviz Pozisyonu-Düzey	Gözlem Değeri: Bitiş
+TP.FDVY38	D.Kısa Vadeli Varlıklar-Düzey	Gözlem Değeri: Bitiş
+TP.FDVY39	E.Kısa Vadeli Yükümlülükler-Düzey	Gözlem Değeri: Bitiş
+TP.FDVY40	F.Kısa Vadeli Net Döviz Pozisyonu-Düzey	Gözlem Değeri: Bitiş
 
-# evdschat
-
-**evdschat** is an open-source Python package designed to enhance the **evdspy** package by allowing users to interact with the **evdschat Application**. This Node.js project aims to provide the most specific and accurate data users request during conversations, based on arguments such as start date, end date, and aggregation type, as described in the evdspy Python package. However, since it is a Generative AI application, it may sometimes be incorrect. Please be aware of the tickets and data it provides. To minimize inconvenience, the application will be tailored to indicate which tickets and which names correspond to the provided data. With further improvements, the application's mistakes might become less frequent in future versions.
-
-As an experimental project, this package seeks to create an experimental bridge between the evdspy package and the EVDS API of the Central Bank of the Republic of Türkiye.
-
-## Usage
-
-```python
-from evdschat import chat 
-
-prompt = '''
-Can you give me reserves data since 2010 can you aggregate it monthly by average? Thanks. 
-'''
-
-result, notes = chat(prompt, test=False) 
-print(result)
-```
+TP_GSYIH20_BY_B1GQ Gayrisafi Yurt İçi Hasıla (Harcama Yöntemiyle, Cari Fiyatlarla)
 
 
+# EVDSChat
 
-## Usage from console 
+Ask about the Turkish economy in plain language. EVDSChat finds the right
+CBRT EVDS series through TCMB's official MCP server, lets an AI model plan the
+calculation (sources, currency conversion, frequency alignment), then downloads
+the observations and calculates everything **locally** — with the sources,
+assumptions and checks shown next to every number.
 
-```bash [terminal/console $] 
+- Search-first dashboard with follow-up refinements ("in USD", "quarterly", "real terms")
+- Saved indicator library: recalculate, edit, delete, import/export
+- Compare indicators on one chart (original units or indexed to 100)
+- Shareable outputs: printable methodology report, Excel workbook, CSV/ZIP, chart PNG
+- CLI for CSV exports and scheduled refreshes
 
-evdschat 'I need sectoral inflation expectations data since 2020. quarterly and aggregated as end value' fileName.xlsx
+## Install
 
-```
-
-
-![image](https://github.com/user-attachments/assets/b8e3534f-4d8b-4f72-ae4f-e10e76dc06dc)
-
-## Installation
+Requires Python 3.10 or newer. [pipx](https://pipx.pypa.io/) keeps the app in its own environment:
 
 ```bash
-pip install evdschat -U
-
-# or
-python3.11 -m pip install evdschat -U
-
-# or
-python3.10 -m pip install evdschat -U
+pipx install evdschat          # or: python -m pip install evdschat
+evdschat app                   # opens the dashboard (guides you through first-run setup)
+# Or configure in a terminal first:
+evdschat setup                 # store API keys, connect TCMB discovery
 ```
 
-## Defining Api Keys ( .env file )
+First-run setup (in the app's Setup dialog or `evdschat setup`) asks for:
+
+- an **EVDS API key** — register at [CBRT EVDS](https://evds3.tcmb.gov.tr/login);
+- an **AI provider & API key** — choose **OpenAI**, **Google Gemini**, **Anthropic Claude**, or **Mistral**; searches call that provider's API and may incur charges;
+- a one-time **TCMB sign-in** for series discovery (a TCMB page opens in your browser).
+
+Keys are written only to a local `.env` with owner-only permissions (`0600`) and are
+only editable from the browser when accessed on `127.0.0.1` / `localhost` (never echoed back
+into the UI). Check the configuration any time with `evdschat status`.
+
+### Where settings and data live
+
+| What | Location |
+| --- | --- |
+| `.env` (keys, model) | settings folder |
+| `.evds-mcp/` (TCMB OAuth tokens) | settings folder |
+| `data/` (saved indicators, calculation runs, CSV exports) | settings folder |
+
+The settings folder is, in order: `EVDSCHAT_HOME` if set; the current directory
+if it already contains a `.env` or `.evds-mcp/` (development checkouts); otherwise
+`~/.evdschat`.
+
+### Commands
+
+```text
+evdschat app [--port N] [--host ADDR]   dashboard (listens on 127.0.0.1 by default)
+evdschat setup                          keys + TCMB sign-in
+evdschat login                          TCMB sign-in only
+evdschat status                         what is configured (exit code 1 if incomplete)
+evdschat update --start 2020-01-01      export the six core FX-position series to CSV
+evdschat refresh-saved --start 2015-01-01   recalculate every saved indicator
+```
+
+`refresh-saved` is meant for cron or other schedulers; each run is stored under
+`data/indicator_runs/`, and the dashboard shows the latest run without downloading again.
+Example (weekdays at 07:00): `0 7 * * 1-5 evdschat refresh-saved --start 2015-01-01`.
+
+### Development setup
 
 ```bash
-  # .env file content 
-
-  OPENAI_API_KEY = "sk-proj-ABCDEFGIJKLMNOPQRSTUXVZ"
-  EVDS_API_KEY=ABCDEFGIJKLMNOP
-
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+cp .env.example .env        # or run: evdschat setup
+evdschat app
 ```
 
-## Example
+The dashboard lives in `src/evdschat/app/dashboard.py`; its theme sits next to it
+in `src/evdschat/app/.streamlit/config.toml` so installed copies keep the look.
+An existing environment variable takes precedence over `.env`. No API key argument is
+passed to evdspy, avoiding its explicit-key file-saving behavior.
+
+## Core series
+
+| EVDS code | Description |
+| --- | --- |
+| TP.FDVY01 | A.Varlıklar-Düzey |
+| TP.FDVY12 | B.Yükümlülükler-Düzey |
+| TP.FDVY37 | C.Net Döviz Pozisyonu-Düzey |
+| TP.FDVY38 | D.Kısa Vadeli Varlıklar-Düzey |
+| TP.FDVY39 | E.Kısa Vadeli Yükümlülükler-Düzey |
+| TP.FDVY40 | F.Kısa Vadeli Net Döviz Pozisyonu-Düzey |
+
+These are level/stock series (observation at period end), not period sums.
+Requests retain native frequency without averaging or resampling. Values retain
+the source units; confirm currency and scaling in the EVDS series descriptions
+before interpreting them.
+
+## Dashboard
+
+Open the local URL printed by Streamlit (normally `http://localhost:8501`).
+Choose the date range (the calendar button under the search box), open
+**Core FX position dashboard** and click **Refresh from EVDS**.
+The initial dashboard focuses on the six foreign exchange position series above,
+not GDP or the broader macroeconomic indicator set.
+
+- Six cards show latest levels, absolute changes and comparison periods.
+- Historical charts can be selected individually.
+- Tables and CSV downloads expose the raw observations and summary.
+- Refresh bypasses the EVDS cache and replaces the browser session's snapshot
+  only after successful validation. Failed refreshes report an error and retain
+  the previous snapshot, explicitly marked as not updated.
+- No fabricated values are shown before a successful fetch. Stored credentials are
+  never echoed back into the dashboard; first-run Setup only writes `.env` when
+  running locally on `127.0.0.1` / `localhost`.
+
+Changing chart selections does not fetch data again. Date inputs take effect
+only when Refresh is clicked; the displayed snapshot's requested range and UTC
+retrieval time remain visible. Values are in source units, and delta colors are
+neutral: increases are not necessarily economic improvements.
+The dashboard retains data for the active Streamlit session; use downloads to
+save it, or the CLI below for persistent local exports.
+
+## Formula editor and AI assistance
+
+Install the updated dependencies with `python -m pip install -e .`, then restart
+Streamlit. The home page is search-first: enter one economic question in the
+prominent query bar and click **Search** (or press Enter). Results appear below,
+with charts, calculated observations and downloads. Assumptions, formula details
+and source evidence are in tabs. **Write your own formula** supports manual formulas.
+The date range sits in the calendar button under the search box. The original
+six-series dashboard remains available under **Core FX position dashboard · six EVDS series**.
+The editor also works before EVDS data is loaded and without an AI key.
+
+To enable AI suggestions, configure your provider in the in-app **Setup & AI settings**
+dialog (or locally in `.env` — never overwrite an existing `.env` or paste keys into prompts):
+
+```dotenv
+AI_PROVIDER=openai          # openai | gemini | anthropic | mistral
+OPENAI_API_KEY=your-local-key
+OPENAI_MODEL=gpt-6-luna
+```
+
+Supported providers (`AI_PROVIDER`):
+- `openai` (`OPENAI_API_KEY`, `OPENAI_MODEL`, default `gpt-6-luna`)
+- `gemini` (`GEMINI_API_KEY`, `GEMINI_MODEL`, default `gemini-3.8-flash`)
+- `anthropic` (`ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, default `claude-sonnet-4-6`)
+- `mistral` (`MISTRAL_API_KEY`, `MISTRAL_MODEL`, default `mistral-large-latest`)
+
+Existing environment settings take precedence over `.env`. Unit tests mock all provider APIs and incur no model charges.
+EVDS observation retrieval continues through evdspy. Series discovery now uses
+the official EVDS MCP server through a local authenticated client.
+The [official EVDS MCP guide](https://evds3.tcmb.gov.tr/igmevdsms-dis/documents/showDocument?docId=27)
+describes a separate OAuth-authenticated service, not OpenAI authentication.
+
+### Connect EVDS MCP and discover series
+
+From this project directory, run:
+
+```bash
+evdschat login
+```
+
+This opens TCMB's official OAuth authorization page. Enter your EVDS API key
+**on that page only**. Login uses PKCE and a state-checked loopback callback on
+`127.0.0.1:3039`, with a three-minute timeout. OAuth tokens and client registration
+are stored locally in `.evds-mcp/`, excluded from Git with owner-only permissions
+on POSIX. They are never sent to OpenAI. Run login again if authorization expires
+and automatic token refresh cannot complete. This login flow is intended for a
+local dashboard, not a remotely hosted multi-user deployment.
+
+In the assistant panel, describe the indicator, consent to sending the prompt
+and public metadata, leave **Automatically discover missing inputs with EVDS MCP**
+and **Automatically download, align and calculate** enabled, select the analysis
+date range under the search box, and click **Search**. Refreshing the original six
+series first is not necessary. The app researches required inputs, verifies their
+metadata, plans alignment/conversion, downloads native observations through
+evdspy and calculates locally. There is no approval dialog for individual
+searches, model turns or downloads. **Find EVDS series via MCP** remains an
+optional discovery-only action.
+Explicit dates in your query override the selected date range for that research result.
+The search status shows the current step and elapsed time instead of an
+indefinite spinner.
+OpenAI selects tools and refines its searches; the local app calls TCMB:
+
+`list_categories` → `list_datagroups` → `list_series`
+
+The app checks the actual server schemas and accepts only category IDs,
+datagroup codes and series codes returned by preceding discovery calls. It shows
+source names, native frequencies, resolved units, metadata origins, and explanations. No MCP
+observation requests are allowed in this step. By default, a search allows 32 model
+turns and 64 tool calls; a final no-tools turn returns source-verified
+candidates with an explicit incomplete-search warning if a limit is reached.
+Model API calls are not automatically retried.
+Identical MCP requests reuse their responses within one discovery pass.
+
+For longer research sessions, configure `EVDS_MCP_MAX_MODEL_TURNS` (2–128) and
+`EVDS_MCP_MAX_TOOL_CALLS` (2–256) locally. More model turns can incur more charges;
+these finite budgets prevent runaway loops, not interactive confirmation prompts.
+
+Discovery results remain in the browser session. Only formula inputs chosen from
+source-verified metadata are downloaded, separately at native frequency; other
+candidates are not fetched. Planning can request further discovery, bounded to
+three research/planning passes. Further searches stop if source metadata does
+not change, or if the planner reports an engine limitation or a need for user
+clarification. Missing facts or unsupported transformations
+produce explicit guidance instead of an invented calculation. The original
+six-series snapshot remains independent and unchanged.
+
+### Evidence-preserving planning and engine tools
+
+OpenAI receives the relevant original MCP responses (including explanatory text),
+source rows, datagroup rows, discovery rationale and the selected requested date
+range. Frequency/unit resolution prefers explicit series-row values, then
+series-response headers, then datagroup defaults; the origin remains visible.
+When MCP leaves unit/frequency blank, the workflow reads `evdspy.get_metadata`
+for the verified code directly without downloading observations.
+Only allowlisted public metadata is sent to the configured AI provider, with the evidence retained.
+Some CPI metadata has no explicit unit field even here. A series name explicitly
+identifying an index (including its base, e.g. `Genel Endeks (2003=100)`) is
+normalized to `index`, with a distinct metadata origin; monetary units are never
+guessed. If the metadata still cannot establish a unit, calculation stops.
+Repeated identical evidence is deduplicated, not replaced with a lossy summary.
+Oversized planning evidence fails explicitly rather than being silently truncated.
+
+The planner can call four local, read-only tools:
+
+- `inspect_sources`: full source metadata, canonical units/scaling and date bounds.
+- `describe_alignment`: alignment rules and complete calendar periods for the
+  requested range; these are not observation counts or trading-day estimates.
+- `validate_plan`: restricted formula, source provenance, currency dimensions,
+  frequency and metadata-coverage checks. Errors go back to OpenAI for revision.
+  For GDP requests using the core EVDS stock catalog, targeted request-aware
+  checks also reject GDP subtotals and single-quarter denominators when yearly
+  GDP is required. Accepted rolling totals must add current GDP and calendar
+  lags 1–3 in the denominator. Explicit single-quarter GDP requests remain
+  supported. These targeted checks do not certify every economic interpretation.
+- `get_series_metadata`: public `get_metadata` metadata for MCP-verified codes;
+  results are reused within the request, and observations are never requested.
+
+Each planning pass allows at most eight model turns and twelve executed engine
+calls, followed by finalization without tools. Invalid final drafts also return
+local validation feedback for correction. Provider/network failures are not
+automatically retried. Every accepted final plan is validated locally again.
+The engine exposes no filesystem, shell, credential or observation tools to AI.
+
+Plans must disclose source selection/price basis, currency conversion,
+stock/flow alignment and material limitations. The preview shows these assumptions
+and a compact engine-check history. Static validation does **not** establish
+economic appropriateness, and metadata bounds do not prove complete observations;
+review the methodology before approving the saved definition.
+
+1. Describe the desired indicator and explicitly consent to sending the prompt
+   and public series codes/descriptions to OpenAI.
+2. Click **Search**. The automatic workflow returns a locally calculated
+   preview and fills the editable name, formula, canonical output unit and
+   assumptions. AI does not calculate observations or save approved definitions.
+   For an unspecified assets/GDP ratio, it prefers annual nominal GDP,
+   December assets and year-end FX, disclosing the stock/flow choices.
+   If only quarterly nominal GDP is found, it sums all four quarters into
+   calendar-year GDP rather than silently using one quarter. For explicitly
+   quarterly output against yearly GDP, it uses a trailing-four-quarter GDP
+   total and discloses that rolling annual basis. Multiplying one quarter by
+   four is not an annual total; missing quarters are never filled.
+   GDP source selection must use total GDP, not `Sektörler Toplamı`/gross value
+   added (`GSKD`) or a sector subtotal merely because units and frequency match.
+3. Review source definitions, units, aggregations and assumptions. Download
+   calculated CSV, aligned-input CSV and native-source ZIP directly from the
+   preview. **Validate & preview** recalculates an edited plan explicitly.
+   Disabling automatic calculation retains the proposal-only workflow and
+   manual previews against the original loaded six-series data.
+4. Click **Approve & save indicator** to persist the previewed definition locally.
+   Plans are saved with their source metadata and aggregation rules.
+   **Refresh saved indicator** replays a saved plan over the selected date range
+   without another AI request. Legacy/manual definitions still use the active
+   six-series snapshot. Ordinary dashboard reruns do not download again.
+
+### Automatic calculation rules
+
+Formulas can use calendar functions at monthly, quarterly or annual targets. Every
+`n` counts calendar periods, not rows, and `x` may be any expression:
+
+| Function | Meaning | Output unit |
+| --- | --- | --- |
+| `lag(x, n)` | value `n` periods earlier (1–120) | unit of `x` |
+| `pct_change(x, n)` | `100 * (x / lag(x, n) - 1)` (1–120) | `%` |
+| `rolling_mean(x, n)` / `rolling_sum(x, n)` | trailing window of `n` periods (2–120); any missing period leaves the result missing | unit of `x` |
+| `rebase(x, "YYYY-MM-DD")` | `100` in the base period | `index` |
+| `real(x, cpi, "YYYY-MM-DD")` | `x` in base-period prices; `cpi` must be a verified price index | unit of `x` |
+
+For monthly annual CPI inflation: `pct_change(series("CPI_CODE"), 12)`. A rolling
+annual GDP total from quarterly GDP: `rolling_sum(series("GDP_CODE"), 4)`.
+The engine fetches the necessary lookback history (and any earlier `rebase`/`real` base period) and clips calculated values
+to the requested range. January 2023–December 2025 therefore fetches index levels
+from January 2022 and returns only the requested 36 months. Missing historical
+months remain missing; no interpolation is used. Native/aligned exports retain
+the lookback history. Saved refreshes use the currently selected date range.
+
+Monetary inputs are scaled locally into canonical units before evaluation:
+million USD → USD, thousand TL → TRY. Verified USD/EUR/GBP TCMB foreign-exchange
+quotes remain TRY per unit of foreign currency. The formula must not repeat these
+scaling factors. Currency dimensions are checked for arithmetic and output units;
+unknown units and incompatible additions are rejected rather than guessed.
+
+Supported targets are native, monthly, quarterly and annual. Aggregation is
+explicit: `none`, `last`, `mean` or `sum`. Lower-frequency observations are never
+upsampled or forward-filled. Only complete calendar target periods wholly inside
+the requested range are calculated. Unfinished or partially selected periods
+are excluded before source-completeness checks, not reported as missing-data
+failures. Regular monthly/quarterly sums and means
+require all constituent periods with nonmissing values. End-period stocks
+require the terminal month/quarter, not an earlier substitute. Daily/weekly
+end-period values use the last nonmissing observation within seven calendar days of the target
+period end; this conservative freshness rule is not an inferred trading calendar.
+Trailing blank daily/weekly rows are ignored for `last`, not filled.
+Daily/weekly means require the returned observations to be nonmissing; holidays
+are not fabricated. Daily/weekly sums and summing FX levels are unsupported.
+
+Each successful calculation creates a unique directory under
+`data/indicator_runs/` with native source CSVs, `aligned_inputs.csv`,
+`indicator.csv` and `definition.json` containing the plan, requested range,
+retrieval timestamp and warnings. Writes are staged before publishing a complete
+run. Failed requests preserve previous successful outputs and show an explicit
+error; partial exports are not published, and entirely unavailable calculations
+cannot be saved. Automatic research runs also include `research.json` with the
+public evidence and discovery rationale, shown in the preview and included in
+the source ZIP. Assumptions and engine-check history persist with the saved plan;
+older definitions without these fields remain readable.
+Saved replay uses the approved source-unit metadata and rules, with fresh
+observations including revisions.
+
+Manual example:
+
+```text
+100 * series("TP.FDVY38") / series("TP.FDVY39")
+```
+
+Supported syntax is numbers, parentheses, `series("CODE")`, `+ - * /` and the calendar
+functions above (which need a plan with a monthly, quarterly or annual target).
+Only supplied catalog series are allowed, and previews require loaded source
+observations. Formulas use a restricted
+AST evaluator, never Python `eval`; arbitrary code, attributes, indexing, powers,
+other functions, and references to other derived indicators are rejected.
+Calculations align by normalized observation period and do not fill missing
+values. Zero denominators and numeric overflow become unavailable observations
+with explicit warnings. An entirely unavailable preview cannot be saved.
+Manual definitions without a calculation plan use the existing six series without
+resampling; their output units remain user-reviewed labels. Automatic plans use
+the verified-unit and alignment rules above. Editing a plan's formula must retain
+its selected input set; request a new AI plan to change sources or frequency.
+
+Definitions are stored transactionally in `data/indicators.sqlite3`, excluded
+from Git. Duplicate names are rejected rather than silently overwritten;
+change the name to save a revised definition.
+
+OpenAI requests are explicit and may incur charges. No source observations,
+source code, private files, credentials, or unrelated chat history are included in
+model input. Within-request MCP/tool results and local validation feedback are
+included so the AI can reconsider its decisions. Opaque encrypted reasoning state
+is passed back to the provider for stateless tool-loop continuity; it is not shown
+or persisted as research evidence. The API key is used only for authentication. `store=False` disables
+Responses API storage, but does not override OpenAI's applicable retention policy.
+There are no automatic retries. Provider failures are shown without raw API
+error bodies or credentials, and the manual editor remains available.
+Rejected proposals report the specific local validation reason; missing-data
+guidance is retained across dashboard reruns and does not replace editor text.
+
+## Follow-up questions
+
+Every automatic result has a follow-up box and suggestions such as **In USD**,
+**Quarterly**, **Inflation-adjusted**, **Year-on-year change** and **Last 5 years**.
+A follow-up revises the current result in place:
+
+1. The planner receives the original question, the current formula, plan and
+   assumptions, and the follow-up, and re-plans using the result's **already verified
+   sources** — no new MCP discovery, so it is fast and cheap.
+2. If the follow-up needs a series that is not yet verified (an exchange rate for a
+   currency change, a CPI index for real values), the planner names it and the app
+   searches EVDS, starting from the existing sources.
+3. The revised plan passes the same local engine checks and is calculated locally.
+
+A failed or incomplete follow-up leaves the current result unchanged. The thread is
+shown above the follow-up box and stored in `research.json` and the reports. A new
+search starts a new thread.
+
+## Saved indicators
+
+Saved indicators appear as compact rows showing their latest value. Each row
+reloads its most recent matching run from `data/indicator_runs/` without
+downloading; **Recalculate** fetches fresh observations (including revisions) for
+the selected date range without another AI request. The ⋮ menu edits (name, formula,
+unit, description — a plan's formula must keep its sources) or deletes a definition.
+**Refresh all**, **Export** (definitions only: formulas, units and verified source plans,
+no observations or keys) and **Import** (validated before writing; existing names are
+skipped, never overwritten) sit in the section header.
+
+## Compare indicators
+
+**Compare indicators** puts up to six saved indicators (and the current result) on one
+chart. **Values** shows original units (at most two different units, on two axes);
+**Indexed** sets every indicator to 100 at their first common period. Indicators whose
+base value is zero or negative are left out of an indexed view, with a note. Mixed
+frequencies are joined on period dates without filling values. The comparison can be
+downloaded as CSV.
+
+## Reports and downloads
+
+Every calculated result's **Download** menu offers:
+
+- **Methodology report** — one printable HTML page with the question and follow-ups,
+  latest value, formula, sources and units, assumptions, checks and all values. Print
+  it to PDF from the browser.
+- **Excel workbook** — indicator values, methodology, sources, aligned inputs and one
+  sheet per native source series.
+- **Methodology (Markdown)**, indicator CSV, aligned-inputs CSV, and a ZIP of native
+  source observations with `definition.json`/`research.json`.
+
+Files are generated only when clicked. Every chart also has a **Save as PNG** button.
+
+## Manual update
+
+```bash
+evdschat update --start 2010-01-01
+evdschat update --start 2020-01-01 --end 2025-12-31 --output data
+# Older form, still supported:
+evdschat --start 2020-01-01
+```
+
+The default output folder is `data/` inside the settings folder.
+
+Dates use `YYYY-MM-DD`; the default end is today. Every invocation fetches the
+full requested range without cached results, incorporating historical revisions.
+Successful runs replace two UTF-8 CSV files in the output directory:
+
+- `evds_data.csv`: the evdspy response, retaining its periods and all columns.
+- `evds_summary.csv`: code, description, observation count, latest and previous
+  non-missing periods/values, and absolute change.
+
+The summary is also printed to the terminal. Missing observations are not filled.
+The previous observation may precede the immediately previous calendar period;
+both dates are reported. With only one observation, previous value and change
+remain blank. Negative net positions are preserved, and percentage changes are
+intentionally omitted because they can mislead for negative or zero balances.
+Monthly summary dates represent the **start of the observation month**, not the
+release date or the measurement day. Raw periods remain unchanged.
+
+Invalid dates, failed/empty responses, missing series, invalid values and series
+without numeric observations fail explicitly with a nonzero exit status.
+Response validation happens before replacing existing exports.
+Exports are local snapshots, not an incremental database or scheduled job.
+
+## Python usage
+
+Load credentials before calling `evdspy` (or let `paths.load_env()` populate `os.environ`, which `evdspy 2.4+` reads lazily per request).
 
 ```python
-from evdschat import chat 
+from datetime import date
+from evdschat import paths
+from evdschat.evds import update
 
-prompt = '''
-# Your prompt describing which data you want here.
-'''
-
-result, notes = chat(prompt, test=False) 
-print(result)
+paths.load_env()  # reads <settings folder>/.env
+summary = update(date(2020, 1, 1), date.today(), paths.data_dir())
 ```
 
+For separate steps, use `fetch_series`, `normalize_series`, then
+`summarize_series` from `evdschat.evds`.
 
+## Tests
 
-## New in this version 
+```bash
+python -m unittest discover -s tests -v
+```
 
-
-
-## License
-
-This project is licensed under the Creative Commons Attribution-NonCommercial 4.0 International License. See the [LICENSE](LICENSE) file for details.
-
-
-
-## evdschat Application (Node.js)
-
-**evdschatJS** is a web API assistant for the evdspy Python package. It helps users by providing code suggestions to retrieve data from conversations.
-
-[![tellme](https://github.com/user-attachments/assets/14024132-4d41-4879-9ea8-3e510b2f8f02)](https://evdspychat.onrender.com/)
-
-
-
-## License
-
-This project is licensed under the Creative Commons Attribution-NonCommercial 4.0 International License. See the [LICENSE](LICENSE) file for details.
-
+Tests use synthetic responses and mock network retrieval; no API key is needed.
+AI/MCP tests mock external requests and cover consent, payloads, invalid
+proposals, code provenance, search budgets, callback state, token permissions
+and formula persistence. Real EVDS updates and AI requests require locally
+configured keys for their respective services; live MCP discovery additionally
+requires the local OAuth login.

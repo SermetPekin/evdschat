@@ -1,34 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "evdschat"
-version = "0.1.10"
-description = "evdschat is an open-source Python package designed to enhance the evdspy package by allowing users to interact with the evdschat Application. This Node.js project aims to provide the most specific and accurate data users request during conversations, based on arguments such as start date, end date, and aggregation type, as described in the evdspy."
-authors = [
-    { name = "Sermet Pekin", email = "Sermet.Pekin@gmail.com" }
-]
-license = { file = "LICENSE" }
+version = "0.2.0"
+description = "Ask about the Turkish economy: AI-planned, locally calculated indicators from CBRT EVDS."
 readme = "README.md"
-keywords = ["evdspy", "evdschat", "chatbot", "data-aggregation", "open-source", "Node.js", "Python", "API", "TCMB", "CBRT", "Generative AI"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
+keywords = ["economics", "evds", "tcmb", "cbrt", "turkey", "streamlit", "mcp", "seasonal-adjustment", "jdemetra", "tramo-seats"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Framework :: Streamlit",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Intended Audience :: Science/Research",
+    "Topic :: Office/Business :: Financial",
+]
 dependencies = [
-    "evdspy>=1.1.40",
-    "pydantic>=2.9.1",
-    "rich>=13.8.1",
+    "evdspy>=2.4.1,<3",
+    "pandas>=2.2,<4",
+    "python-dotenv>=1,<2",
+    "streamlit>=1.68,<2",
+    "openai>=3.63,<4",
+    "mcp>=2.3,<3",
+    "httpx2>=2.12,<3",
+    "jsonschema>=4.20,<5",
+    "exceptiongroup>=1.2,<2",
+    "openpyxl>=3.1,<4",
+    "demetrapy>=0.3.13",
 ]
 
-[project.urls]
-repository = "https://github.com/SermetPekin/evdschat"
+[project.scripts]
+evdschat = "evdschat.cli:main"
+evdschat-mcp-login = "evdschat.evds_mcp:login"
 
-[scripts]
-evdschat = "evdschat:chat_console"
+[tool.setuptools.packages.find]
+where = ["src"]
 
-[tool.uv]
-dev-dependencies = [
-    "pytest>=8.3.3",
-    "ruff>=0.6.4",
-    "tox>=4.18.1",
-]
-
-
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+[tool.setuptools.package-data]
+# The theme sits next to the app script so Streamlit picks it up as script-level config.
+"evdschat.app" = [".streamlit/config.toml"]
