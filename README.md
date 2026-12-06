@@ -104,13 +104,19 @@ the search box), and click **Search** (or press Enter).
   never echoed back into the dashboard; first-run Setup only writes `.env` when
   running locally on `127.0.0.1` / `localhost`.
 
-## Formula editor and AI assistance
+## Formula playground, formula editor and AI assistance
 
 Install the updated dependencies with `python -m pip install -e .`, then restart
-Streamlit. **Write your own formula** supports single expressions, multi-line
-`name = expr` blocks, and per-series `agg="sum"|"mean"|"last"` downsampling
-directly against any EVDS ticker — fetching metadata and observations locally
-with **no AI key required**.
+Streamlit.
+
+- **Formula playground · free EVDS box** gives you a single monospace code box
+  (with starter snippets) where you can write any EVDS ticker expression or
+  multi-line `name = expr` block (`#` comments, `_` helpers, and per-series
+  `agg="sum"|"mean"|"last"`) and immediately get KPI cards, an interactive chart
+  (Values or Indexed-to-100), data table, and CSV/Excel downloads — **zero AI
+  calls**, only `EVDS_API_KEY`.
+- **Write your own formula** builds a saved indicator plan directly from any EVDS
+  ticker formula with **no AI key required**.
 
 To enable AI suggestions, configure your provider in the in-app **Setup & AI settings**
 dialog (or locally in `.env` — never overwrite an existing `.env` or paste keys into prompts):

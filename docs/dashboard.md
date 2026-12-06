@@ -55,7 +55,14 @@ Below every result sits a follow-up bar with one-click suggestions (**In USD**, 
 - **Compare Indicators**: Put up to 6 saved indicators on one chart in **Values** mode (up to two units on dual axes) or **Indexed (100)** mode (rebased to 100 at their first common period).
 - **Saved Indicators**: Stored locally in `data/indicators.sqlite3`. Each row reloads its latest cached run instantly (`O(1)` lookup, zero downloads); click **Recalculate** or **Refresh all** to fetch fresh observations including historical revisions. Use **Export** / **Import** to share JSON definitions (formulas and verified plans only — never keys or observations).
 
-## 4. Reports, Workbooks & Standalone Code Exports
+## 4. Free Formula Playground (Zero AI)
+
+Open **Formula playground · free EVDS box** directly inside the dashboard to write free-form EVDS ticker formulas in a monospace code editor — no AI key or TCMB MCP login needed, only `EVDS_API_KEY`:
+
+- Click starter snippets (**KKO (raw vs SA)**, **Tourism YoY**, **KKO spread**, **Annual sum vs mean**) or type any single expression or multi-line `name = expr` block (`#` comments, `_` helpers, `agg="sum"|"mean"|"last"`).
+- Click **Run formula** to fetch EVDS metadata and observations locally and inspect **KPI cards**, an interactive **Chart** (Values or Indexed-to-100), the **Data** table with CSV/Excel downloads, and **Details** (units, aggregations, canonical formulas, and warnings).
+
+## 5. Reports, Workbooks & Standalone Code Exports
 
 Click **Download** on any result card to generate artifacts on demand:
 

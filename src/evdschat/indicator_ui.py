@@ -59,6 +59,34 @@ FOLLOWUPS = {
     "Last 5 years": "Limit it to the last five complete years.",
 }
 
+PLAYGROUND_EXAMPLES: dict[str, tuple[str, str]] = {
+    "KKO (raw vs SA)": (
+        '# Manufacturing capacity utilization — raw vs seasonally adjusted\n'
+        'raw    = series("TP.KKO2.IS.TOP")\n'
+        'kko_sa = sa(raw)',
+        "Auto (finest common)",
+    ),
+    "Tourism YoY": (
+        '# Germany & France monthly tourist arrivals (YoY %)\n'
+        '_de = series("TP.TURIZMYZSY.GK378331476")\n'
+        '_fr = series("TP.TURIZMYZSY.GK378331474")\n'
+        'germany_yoy = pct_change(_de, 12)\n'
+        'france_yoy  = pct_change(_fr, 12)',
+        "Auto (finest common)",
+    ),
+    "KKO spread": (
+        '# Investment goods minus consumer goods capacity utilization\n'
+        'spread = series("TP.KKO2.IS.INVE") - series("TP.KKO2.IS.CONS")',
+        "Auto (finest common)",
+    ),
+    "Annual sum vs mean": (
+        '# Downsampling monthly series to annual requires explicit agg=\n'
+        'tourists_annual = series("TP.TURIZMYZSY.GK378331476", agg="sum")\n'
+        'kko_annual      = series("TP.KKO2.IS.TOP", agg="mean")',
+        "annual",
+    ),
+}
+
 
 def _start_followup() -> None:
     text = st.session_state.get("followup_text", "").strip()
@@ -1006,6 +1034,7 @@ def render_indicator_panel(
 
     saved_list = _saved_indicators(data, start, end)
     _compare(saved_list)
+    _formula_playground(start, end)
     _formula_editor(catalog)
     return start, end
 
@@ -1383,6 +1412,257 @@ def _compare(saved_list: list[Indicator]) -> None:
             file_name="comparison.csv", mime="text/csv", icon=":material/download:", type="tertiary",
             key="compare-csv",
         )
+
+
+def _use_playground_example() -> None:
+    choice = st.session_state.get("playground_example")
+    if choice and choice in PLAYGROUND_EXAMPLES:
+        snippet, freq = PLAYGROUND_EXAMPLES[choice]
+        st.session_state["playground_code"] = snippet
+        st.session_state["playground_frequency"] = freq
+        st.session_state["playground_example"] = None
+
+
+def _playground_excel(result: dsl.CalcResult) -> bytes:
+    buffer = BytesIO()
+    data_frame = result.frame.reset_index()
+    meta_rows = [
+        {
+            "Series code": code,
+            "Name": meta.get("SERIE.NAME.ENG") or meta.get("SERIE.NAME") or code,
+            "Native frequency": meta.get("FREQUENCY.STR", ""),
+            "Aggregation": result.aggregations.get(code, "none"),
+            "Unit": result.units.get(code, ""),
+        }
+        for code, meta in result.metadata.items()
+    ]
+    formula_rows = [{"Output": label, "Formula": expr} for label, expr in result.formulas.items()]
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        data_frame.to_excel(writer, sheet_name="Data", index=False)
+        pd.DataFrame(formula_rows).to_excel(writer, sheet_name="Formulas", index=False)
+        if meta_rows:
+            pd.DataFrame(meta_rows).to_excel(writer, sheet_name="Sources", index=False)
+    return buffer.getvalue()
+
+
+def _formula_playground(start: date, end: date) -> None:
+    expander = st.expander(
+        "Formula playground · free EVDS box",
+        icon=":material/code:",
+        key="playground-expander",
+        on_change="rerun",
+    )
+    if not expander.open:
+        return
+    with expander:
+        st.caption(
+            'Write any EVDS ticker expression or multi-line `name = expr` block (`#` comments and `_` helpers supported) '
+            'to fetch data and plot immediately — **zero AI calls**, uses your selected date range '
+            f'({start:%Y-%m-%d} → {end:%Y-%m-%d}).'
+        )
+        st.pills(
+            "Starter snippets",
+            list(PLAYGROUND_EXAMPLES),
+            key="playground_example",
+            on_change=_use_playground_example,
+            label_visibility="collapsed",
+        )
+        with st.form("formula_playground_form", border=False):
+            st.text_area(
+                "Formula box",
+                key="playground_code",
+                height=160,
+                max_chars=4000,
+                label_visibility="collapsed",
+                placeholder=(
+                    '# Example: write one expression or multiple named lines\n'
+                    'raw    = series("TP.KKO2.IS.TOP")\n'
+                    'kko_sa = sa(raw)'
+                ),
+            )
+            with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
+                st.selectbox(
+                    "Target frequency",
+                    ["Auto (finest common)", "monthly", "quarterly", "annual", "native"],
+                    key="playground_frequency",
+                    width=200,
+                )
+                st.toggle(
+                    "Scale EVDS units",
+                    value=True,
+                    key="playground_scale_units",
+                    help="Automatically scale prefixes such as bin TL → TRY or milyon USD → USD.",
+                )
+                st.space("stretch")
+                submitted = st.form_submit_button(
+                    "Run formula",
+                    type="primary",
+                    icon=":material/play_arrow:",
+                    key="playground-run",
+                )
+
+        if submitted:
+            code_text = st.session_state.get("playground_code", "")
+            selected_freq = st.session_state.get("playground_frequency", "Auto (finest common)")
+            target_freq = None if selected_freq == "Auto (finest common)" else selected_freq
+            scale_units = bool(st.session_state.get("playground_scale_units", True))
+            try:
+                with st.spinner("Fetching EVDS metadata & observations and calculating locally…"):
+                    st.session_state["playground_result"] = dsl.calc(
+                        code_text,
+                        start=start,
+                        end=end,
+                        frequency=target_freq,
+                        scale_units=scale_units,
+                    )
+            except (ValueError, RuntimeError, OSError) as exc:
+                st.error(str(exc))
+
+        result: dsl.CalcResult | None = st.session_state.get("playground_result")
+        if result is None:
+            return
+
+        with st.container(border=True):
+            cols = list(result.series)
+            with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+                if result.frequency:
+                    st.badge(result.frequency.capitalize(), icon=":material/calendar_month:", color="gray")
+                st.badge(f"{len(cols)} series" if len(cols) > 1 else "1 series", color="gray")
+                st.badge("Zero AI · Calculated locally from EVDS", icon=":material/verified:", color="green")
+                if result.start and result.end:
+                    st.badge(f"{result.start:%b %Y} – {result.end:%b %Y}", color="gray")
+                if result.warnings:
+                    st.badge(
+                        f"{len(result.warnings)} note{'s' if len(result.warnings) > 1 else ''}",
+                        icon=":material/info:",
+                        color="orange",
+                    )
+                st.space("stretch")
+                if st.button("Clear", type="tertiary", key="playground-clear"):
+                    st.session_state.pop("playground_result", None)
+                    st.rerun()
+
+            col_units = {
+                label: dsl._infer_output_unit(expr, result.units)
+                for label, expr in result.formulas.items()
+            }
+            with st.grid(min(len(cols), 3), gap="small"):
+                for label in cols:
+                    obs = result.series[label].dropna()
+                    unit_label = col_units[label]
+                    if obs.empty:
+                        st.metric(label, "—", border=True, height="stretch", help=f"No values ({unit_label}).")
+                        continue
+                    latest = obs.iloc[-1]
+                    prev = obs.iloc[-2] if len(obs) > 1 else None
+                    delta = _format_delta(latest - prev) if prev is not None else None
+                    st.metric(
+                        label=label,
+                        value=_format(latest),
+                        delta=delta,
+                        delta_color="off",
+                        delta_description=f"{_period_label(obs.index[-1], result.frequency)} · {unit_label}",
+                        border=True,
+                        height="stretch",
+                    )
+
+            chart_tab, data_tab, details_tab = st.tabs(["Chart", "Data", "Details"], key="playground-tabs")
+            with chart_tab:
+                distinct_units = list(dict.fromkeys(col_units.values()))
+                mode = "Values"
+                if len(cols) > 1:
+                    default_mode = "Indexed (100)" if len(distinct_units) > 2 else "Values"
+                    mode = st.segmented_control(
+                        "Scale",
+                        ["Values", "Indexed (100)"],
+                        default=default_mode,
+                        key="playground_chart_mode",
+                        label_visibility="collapsed",
+                    ) or default_mode
+                if mode == "Values" and len(distinct_units) > 2:
+                    st.caption(":material/info: More than two distinct units — showing indexed (100) view.")
+                    mode = "Indexed (100)"
+                if mode == "Indexed (100)" and len(cols) > 1:
+                    try:
+                        compared = compare(
+                            {label: (result.series[label], col_units[label]) for label in cols},
+                            indexed=True,
+                        )
+                    except ValueError as exc:
+                        st.warning(str(exc))
+                    else:
+                        for note in compared.notes:
+                            st.caption(f":material/info: {note}")
+                        if compared.units:
+                            line_chart(
+                                compared.frame,
+                                compared.units,
+                                height=340,
+                                key="playground_chart_indexed",
+                                alt="Indexed comparison of formula playground outputs",
+                            )
+                else:
+                    plot_df = result.frame.reset_index()
+                    line_chart(
+                        plot_df,
+                        col_units,
+                        height=340,
+                        key="playground_chart_values",
+                        alt="Chart of formula playground outputs",
+                    )
+            with data_tab:
+                display_df = result.frame.reset_index()
+                st.dataframe(
+                    display_df,
+                    hide_index=True,
+                    width="stretch",
+                    column_config={
+                        "period": st.column_config.DateColumn("Period", format=_period_format(result.frequency)),
+                        **{
+                            label: st.column_config.NumberColumn(
+                                f"{label} ({col_units[label]})", format="localized"
+                            )
+                            for label in cols
+                        },
+                    },
+                    alt="Calculated values from the formula playground",
+                )
+                with st.container(horizontal=True, gap="small"):
+                    st.download_button(
+                        "Download CSV",
+                        data=display_df.to_csv(index=False, date_format="%Y-%m-%d").encode("utf-8-sig"),
+                        file_name="evdschat-playground.csv",
+                        mime="text/csv",
+                        icon=":material/download:",
+                        key="playground-csv",
+                    )
+                    st.download_button(
+                        "Download Excel",
+                        data=lambda: _playground_excel(result),
+                        file_name="evdschat-playground.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        icon=":material/table_view:",
+                        key="playground-xlsx",
+                    )
+            with details_tab:
+                for label, expr in result.formulas.items():
+                    st.markdown(f"**{label}** :gray-badge[{col_units[label]}]")
+                    st.code(expr, language=None, wrap_lines=True)
+                if result.metadata:
+                    st.dataframe(
+                        pd.DataFrame({
+                            "Code": code,
+                            "Name": meta.get("SERIE.NAME.ENG") or meta.get("SERIE.NAME") or code,
+                            "Native frequency": meta.get("FREQUENCY.STR", ""),
+                            "Aggregation": result.aggregations.get(code, "none"),
+                            "Unit": result.units.get(code, ""),
+                        } for code, meta in result.metadata.items()),
+                        hide_index=True,
+                        width="stretch",
+                        alt="EVDS source metadata resolved for the formula playground",
+                    )
+                for warning in result.warnings:
+                    st.warning(warning, icon=":material/info:")
 
 
 def _formula_editor(catalog: dict[str, str]) -> None:

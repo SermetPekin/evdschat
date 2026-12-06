@@ -39,6 +39,8 @@ st.html("""
         max-height: 40vh; padding: 0.3rem 0.25rem; background: transparent; }
     .st-key-composer button[kind="primaryFormSubmit"] { border-radius: 999px; padding: 0.35rem 1.15rem; }
     .st-key-followup { border-radius: 1rem; }
+    .st-key-playground_code textarea { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9rem; line-height: 1.55; }
     .st-key-footer { padding-top: 2.5rem; }
     @media (max-width: 640px) { .st-key-hero { padding-top: 2rem; } }
 </style>

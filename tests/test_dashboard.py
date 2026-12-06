@@ -614,6 +614,52 @@ class DashboardTests(unittest.TestCase):
             self.assertFalse(app.error)
             self.assertEqual(app.metric[0].value, "34.75")
 
+    def test_formula_playground_runs_multiline_block_and_renders_chart_and_data_without_ai(self):
+        months = pd.date_range("2023-01-01", "2024-03-01", freq="MS")
+        frames = {
+            "TP.KKO2.IS.INVE": pd.DataFrame({
+                "Tarih": months.strftime("%Y-%m"),
+                "TP.KKO2.IS.INVE": [76.0 + 0.1 * i for i in range(len(months))],
+            }),
+            "TP.KKO2.IS.CONS": pd.DataFrame({
+                "Tarih": months.strftime("%Y-%m"),
+                "TP.KKO2.IS.CONS": [74.0 + 0.05 * i for i in range(len(months))],
+            }),
+        }
+        metas = {
+            "TP.KKO2.IS.INVE": {
+                "SERIE.CODE": "TP.KKO2.IS.INVE", "DATAGROUP.CODE": "bie_kko2",
+                "SERIE.NAME": "Investment Goods KKO", "FREQUENCY.STR": "AYLIK", "UNIT": "puan",
+            },
+            "TP.KKO2.IS.CONS": {
+                "SERIE.CODE": "TP.KKO2.IS.CONS", "DATAGROUP.CODE": "bie_kko2",
+                "SERIE.NAME": "Consumer Goods KKO", "FREQUENCY.STR": "AYLIK", "UNIT": "puan",
+            },
+        }
+        with patch("evdschat.ai.get_assistant") as provider, patch(
+            "evdschat.evds.fetch_series_metadata", side_effect=lambda code: metas[code]
+        ), patch(
+            "evdschat.evds.fetch_series", side_effect=lambda start, end, *, codes, **kw: frames[codes[0]]
+        ):
+            app = AppTest.from_file(str(DASHBOARD)).run()
+            app.session_state["playground-expander"] = True
+            app.run()
+            app.date_input[0].set_value(pd.Timestamp("2023-01-01").date())
+            app.date_input[1].set_value(pd.Timestamp("2024-03-31").date())
+            app.pills(key="playground_example").set_value("KKO spread").run()
+            self.assertIn("TP.KKO2.IS.INVE", app.text_area(key="playground_code").value)
+            app.text_area(key="playground_code").set_value(
+                'inve = series("TP.KKO2.IS.INVE")\n'
+                'spread = inve - series("TP.KKO2.IS.CONS")'
+            )
+            button(app, "Run formula").click().run()
+            self.assertFalse(app.exception)
+            self.assertFalse(app.error)
+            self.assertEqual(len(app.metric), 2)
+            self.assertEqual(len(app.echarts_chart), 1)
+            self.assertEqual(len(app.get("download_button")), 2)
+        provider.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
