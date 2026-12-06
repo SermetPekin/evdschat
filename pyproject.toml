@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evdschat"
-version = "1.0.2"
+version = "1.0.3"
 description = "Ask about the Turkish economy: AI-planned, locally calculated indicators from CBRT EVDS."
 authors = [{ name = "Sermet Pekin", email = "sermet.pekin@gmail.com" }]
 readme = "README.md"
