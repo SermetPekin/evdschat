@@ -5,7 +5,7 @@ from __future__ import annotations
 project = "EVDSChat"
 author = "Sermet Pekin"
 copyright = "2026, Sermet Pekin"
-release = "1.0.0"
+release = "1.0.1"
 
 extensions = [
     "myst_parser",
