@@ -1,20 +1,26 @@
 # EVDSChat
 
-Ask about the Turkish economy in plain language. EVDSChat finds the right
-CBRT EVDS series through TCMB's official MCP server, lets an AI model plan the
-calculation (sources, currency conversion, frequency alignment), then downloads
-the observations and calculates everything **locally** — with the sources,
-assumptions and checks shown next to every number.
+[![CI](https://github.com/SermetPekin/evdschat/actions/workflows/ci.yml/badge.svg)](https://github.com/SermetPekin/evdschat/actions/workflows/ci.yml)
+[![Publish to PyPI](https://github.com/SermetPekin/evdschat/actions/workflows/pub.yml/badge.svg)](https://github.com/SermetPekin/evdschat/actions/workflows/pub.yml)
+[![PyPI version](https://img.shields.io/pypi/v/evdschat?color=0F766E)](https://pypi.org/project/evdschat/)
+[![Python versions](https://img.shields.io/pypi/pyversions/evdschat)](https://pypi.org/project/evdschat/)
+[![Downloads](https://img.shields.io/pypi/dm/evdschat?color=0F766E)](https://pypi.org/project/evdschat/)
+[![Documentation Status](https://readthedocs.org/projects/evdschat/badge/?version=latest)](https://evdschat.readthedocs.io/en/latest/?badge=latest)
+[![License: GPL v3+](https://img.shields.io/github/license/SermetPekin/evdschat)](https://github.com/SermetPekin/evdschat/blob/main/LICENSE)
 
-- Search-first dashboard with follow-up refinements ("in USD", "quarterly", "real terms")
-- Saved indicator library: recalculate, edit, delete, import/export
+Ask about the Turkish economy in plain language — or write concise, reproducible formulas in Python. EVDSChat finds the right CBRT EVDS series through TCMB's official MCP server, lets an AI model plan the calculation (sources, currency conversion, frequency alignment), then downloads observations via **[evdspy](https://github.com/SermetPekin/evdspy)** and calculates everything **locally** (including JDemetra+ seasonal adjustment via **[demetrapy](https://github.com/SermetPekin/demetrapy)**) — with the sources, assumptions and checks shown next to every number.
+
+- Search-first dashboard with follow-up refinements ("in USD", "quarterly", "real terms", "seasonally adjusted")
+- Zero-AI Python formula DSL (`evdschat.calc`) + natural-language `evdschat.ask`
+- Local JDemetra+ seasonal adjustment (`TRAMO/SEATS` & `X-13`) with Turkish Bayram moving-holiday calendar
+- Saved indicator library & pinned Macro Monitor: recalculate, edit, delete, import/export
 - Compare indicators on one chart (original units or indexed to 100)
-- Shareable outputs: printable methodology report, Excel workbook, CSV/ZIP, chart PNG
+- Shareable outputs: printable methodology report, Excel workbook, CSV/ZIP, chart PNG, standalone `.py` & `.ipynb`
 - CLI for CSV exports and scheduled refreshes
 
 ## Install
 
-Requires Python 3.10 or newer. [pipx](https://pipx.pypa.io/) keeps the app in its own environment:
+Requires Python 3.11 or newer. [pipx](https://pipx.pypa.io/) keeps the app in its own environment:
 
 ```bash
 pipx install evdschat          # or: python -m pip install evdschat
