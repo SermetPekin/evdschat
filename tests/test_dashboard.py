@@ -305,7 +305,8 @@ class DashboardTests(unittest.TestCase):
             provider.return_value.discover_series.return_value = discovery
             provider.return_value.suggest_indicator.return_value = proposal
             app = AppTest.from_file(str(DASHBOARD)).run()
-            app.text_area(key="indicator_request").set_value("Short-term coverage ratio")
+            app.session_state["indicator_request"] = "Short-term coverage ratio"
+            app.run()
             button(app, "Find EVDS series via MCP").click().run()
             button(app, "Search").click().run()
             self.assertFalse(app.exception)
@@ -339,8 +340,9 @@ class DashboardTests(unittest.TestCase):
         with patch("evdschat.ai.get_assistant") as provider:
             provider.return_value.suggest_indicator.return_value = guidance
             app = AppTest.from_file(str(DASHBOARD)).run()
-            app.text_input(key="indicator_name").set_value("Existing draft")
-            app.text_area(key="indicator_formula").set_value('series("TP.FDVY01")')
+            app.session_state["indicator_name"] = "Existing draft"
+            app.session_state["indicator_formula"] = 'series("TP.FDVY01")'
+            app.run()
             app.text_area(key="indicator_request").set_value("Assets / GDP with currency conversion")
             button(app, "Search").click().run()
             self.assertFalse(app.exception)
