@@ -67,20 +67,20 @@ PLAYGROUND_EXAMPLES: dict[str, tuple[str, str]] = {
         "Auto (finest common)",
     ),
     "Tourism YoY": (
-        '# Germany & France monthly tourist arrivals (YoY %)\n'
+        '# Germany & France quarterly tourist arrivals (YoY % = 4 quarters)\n'
         '_de = series("TP.TURIZMYZSY.GK378331476")\n'
         '_fr = series("TP.TURIZMYZSY.GK378331474")\n'
-        'germany_yoy = pct_change(_de, 12)\n'
-        'france_yoy  = pct_change(_fr, 12)',
+        'germany_yoy = pct_change(_de, 4)\n'
+        'france_yoy  = pct_change(_fr, 4)',
         "Auto (finest common)",
     ),
     "KKO spread": (
-        '# Investment goods minus consumer goods capacity utilization\n'
+        '# Investment goods minus consumer goods capacity utilization (monthly)\n'
         'spread = series("TP.KKO2.IS.INVE") - series("TP.KKO2.IS.CONS")',
         "Auto (finest common)",
     ),
     "Annual sum vs mean": (
-        '# Downsampling monthly series to annual requires explicit agg=\n'
+        '# Downsampling to annual requires explicit agg=\n'
         'tourists_annual = series("TP.TURIZMYZSY.GK378331476", agg="sum")\n'
         'kko_annual      = series("TP.KKO2.IS.TOP", agg="mean")',
         "annual",
@@ -1459,7 +1459,7 @@ PLAYGROUND_FUNCTIONS: dict[str, tuple[str, str, str]] = {
     "pct_change()": (
         "pct_change(x, n)",
         "Percentage change over `n` calendar periods (`1..120`): `100 * (x / lag(x, n) - 1)`.",
-        'yoy = pct_change(series("TP.TURIZMYZSY.GK378331476"), 12)',
+        'yoy = pct_change(series("TP.TURIZMYZSY.GK378331476"), 4)',
     ),
     "rolling_mean()": (
         "rolling_mean(x, n)",
@@ -1469,7 +1469,7 @@ PLAYGROUND_FUNCTIONS: dict[str, tuple[str, str, str]] = {
     "rolling_sum()": (
         "rolling_sum(x, n)",
         "Trailing `n`-period calendar sum (`2..120`, complete windows only).",
-        'sum_12m = rolling_sum(series("TP.TURIZMYZSY.GK378331476"), 12)',
+        'sum_4q = rolling_sum(series("TP.TURIZMYZSY.GK378331476"), 4)',
     ),
     "rebase()": (
         'rebase(x, "YYYY-MM-DD")',

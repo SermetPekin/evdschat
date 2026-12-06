@@ -32,13 +32,13 @@ EVDSChat automatically selects an **unadjusted** series, wraps it in `sa(...)` (
 ```python
 from evdschat import calc, pct_change, sa, series, trend
 
-# TRAMO/SEATS (default) and X-13
+# TRAMO/SEATS (default) and X-13 on monthly capacity utilization
 res = calc(
     """
     kko_sa    = sa(series("TP.KKO2.IS.TOP"))
     kko_trend = trend(series("TP.KKO2.IS.TOP"))
     kko_x13   = sa(series("TP.KKO2.IS.TOP"), "x13")
-    de_sa_mom = pct_change(sa(series("TP.TURIZMYZSY.GK378331476")), 1)
+    kko_mom   = pct_change(sa(series("TP.KKO2.IS.TOP")), 1)
     """,
     start="2020-01-01",
     end="2025-12-31",

@@ -82,11 +82,11 @@
   <!-- Monospace Formula Code Box -->
   <rect x="74" y="196" width="1056" height="128" rx="12" fill="#F4F7F7" stroke="#14B8A6" stroke-width="1.6"/>
   <g class="mono-font" font-size="13.5">
-    <text x="94" y="222" fill="#647477"># Germany &amp; France monthly tourist arrivals (YoY %)</text>
+    <text x="94" y="222" fill="#647477"># Germany &amp; France quarterly tourist arrivals (YoY % = 4 quarters)</text>
     <text x="94" y="246" fill="#1E3A3D">_de = <tspan fill="#0F766E" font-weight="600">series</tspan>("TP.TURIZMYZSY.GK378331476")</text>
     <text x="94" y="268" fill="#1E3A3D">_fr = <tspan fill="#0F766E" font-weight="600">series</tspan>("TP.TURIZMYZSY.GK378331474")</text>
-    <text x="94" y="290" fill="#1E3A3D">germany_yoy = <tspan fill="#1D4ED8" font-weight="600">pct_change</tspan>(_de, 12)</text>
-    <text x="94" y="312" fill="#1E3A3D">france_yoy  = <tspan fill="#1D4ED8" font-weight="600">pct_change</tspan>(_fr, 12)</text>
+    <text x="94" y="290" fill="#1E3A3D">germany_yoy = <tspan fill="#1D4ED8" font-weight="600">pct_change</tspan>(_de, 4)</text>
+    <text x="94" y="312" fill="#1E3A3D">france_yoy  = <tspan fill="#1D4ED8" font-weight="600">pct_change</tspan>(_fr, 4)</text>
   </g>
 
   <!-- Controls Bar -->

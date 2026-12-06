@@ -33,9 +33,9 @@
   <!-- Pinned Card 2 -->
   <rect x="422" y="106" width="356" height="202" rx="14" fill="#FFFFFF" stroke="#DCE4E5"/>
   <text x="442" y="134" class="ui-font" font-size="14" font-weight="700" fill="#132022">Germany Tourist Arrivals (YoY)</text>
-  <text x="442" y="152" class="mono-font" font-size="11" fill="#647477">pct_change(series("TP.TURIZMYZSY..."), 12)</text>
+  <text x="442" y="152" class="mono-font" font-size="11" fill="#647477">pct_change(series("TP.TURIZMYZSY..."), 4)</text>
   <text x="442" y="190" class="ui-font" font-size="28" font-weight="700" fill="#132022">+8.4%</text>
-  <text x="536" y="190" class="ui-font" font-size="13" fill="#2563EB">Monthly · YoY</text>
+  <text x="536" y="190" class="ui-font" font-size="13" fill="#2563EB">Quarterly · YoY</text>
   <polyline points="442,278 478,240 514,252 550,224 586,238 622,262 658,244 694,230 756,226"
             fill="none" stroke="#2563EB" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
 

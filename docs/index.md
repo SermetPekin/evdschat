@@ -83,10 +83,10 @@ import evdschat
 
 res = evdschat.calc(
     """
-    _de_tourists = series("TP.TURIZMYZSY.GK378331476")  # Germany tourist arrivals
-    _kko_total   = series("TP.KKO2.IS.TOP")             # Manufacturing capacity util.
-    de_yoy       = pct_change(_de_tourists, 12)
-    kko_sa       = sa(_kko_total)                       # TRAMO/SEATS via demetrapy
+    _de_tourists = series("TP.TURIZMYZSY.GK378331476")   # Quarterly: Germany tourist arrivals
+    _kko_total   = series("TP.KKO2.IS.TOP", agg="mean")  # Monthly -> quarterly mean
+    de_yoy       = pct_change(_de_tourists, 4)           # 4-quarter YoY %
+    kko_sa       = sa(_kko_total)                        # TRAMO/SEATS via demetrapy
     """,
     start="2020-01-01",
     end="2025-12-31",
@@ -99,9 +99,9 @@ print(res.df.tail())
 ```python
 from evdschat import calc, pct_change, rolling_mean, sa, series
 
-fr_sa_mom = pct_change(sa(series("TP.TURIZMYZSY.GK378331474")), 1)
-auto_3m   = rolling_mean(series("TP.KKO2.IS.29"), 3)
-res = calc({"France SA MoM": fr_sa_mom, "Auto 3M Avg": auto_3m}, start="2020-01-01")
+fr_sa_qoq = pct_change(sa(series("TP.TURIZMYZSY.GK378331474")), 1)
+auto_4q   = rolling_mean(series("TP.KKO2.IS.29", agg="mean"), 4)
+res = calc({"France SA QoQ": fr_sa_qoq, "Auto 4Q Avg": auto_4q}, start="2020-01-01")
 ```
 :::
 

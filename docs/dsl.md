@@ -29,13 +29,13 @@ import evdschat
 res = evdschat.calc(
     """
     # Private helpers (not included in output columns)
-    _de_tourists = series("TP.TURIZMYZSY.GK378331476")  # Germany tourist arrivals
-    _kko_total   = series("TP.KKO2.IS.TOP")             # Manufacturing capacity util.
+    _de_tourists = series("TP.TURIZMYZSY.GK378331476")         # Quarterly: Germany tourist arrivals
+    _kko_total   = series("TP.KKO2.IS.TOP", agg="mean")        # Monthly -> quarterly mean
 
-    # Output columns
-    de_yoy       = pct_change(_de_tourists, 12)
+    # Output columns (aligned at quarterly frequency)
+    de_yoy       = pct_change(_de_tourists, 4)
     kko_sa       = sa(_kko_total)
-    inv_cons_gap = series("TP.KKO2.IS.INVE") - series("TP.KKO2.IS.CONS")
+    inv_cons_gap = series("TP.KKO2.IS.INVE", agg="mean") - series("TP.KKO2.IS.CONS", agg="mean")
     """,
     start="2020-01-01",
     end="2025-12-31",
@@ -53,11 +53,11 @@ All formula primitives are available as top-level Python functions that return l
 ```python
 from evdschat import calc, pct_change, rolling_mean, sa, series
 
-fr_sa_mom = pct_change(sa(series("TP.TURIZMYZSY.GK378331474")), 1)  # France tourists SA MoM %
-auto_3m   = rolling_mean(series("TP.KKO2.IS.29"), 3)                # Motor vehicles KKO 3M avg
+fr_sa_qoq = pct_change(sa(series("TP.TURIZMYZSY.GK378331474")), 1)  # Quarterly: France tourists SA QoQ %
+auto_4q   = rolling_mean(series("TP.KKO2.IS.29", agg="mean"), 4)    # Monthly -> quarterly via agg="mean"
 
 res = calc(
-    {"France SA MoM": fr_sa_mom, "Auto 3M Avg": auto_3m},
+    {"France SA QoQ": fr_sa_qoq, "Auto 4Q Avg": auto_4q},
     start="2020-01-01",
 )
 ```

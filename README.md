@@ -446,14 +446,15 @@ res = evdschat.calc('sa(series("TP.KKO2.IS.TOP"))', start="2020-01-01")
 print(res.df.tail())
 
 # Multi-line block -> period-indexed DataFrame with one column per output
+# Mixing quarterly tourism with monthly KKO aligns to quarterly using explicit agg="mean"
 res = evdschat.calc(
     """
     # Reusable private helpers (omitted from output columns)
-    _de_tourists = series("TP.TURIZMYZSY.GK378331476")  # Germany tourist arrivals
-    _kko_total   = series("TP.KKO2.IS.TOP")             # Manufacturing capacity utilization
-    de_yoy       = pct_change(_de_tourists, 12)
-    kko_sa       = sa(_kko_total)                       # seasonally adjusted (TRAMO/SEATS)
-    inv_cons_gap = series("TP.KKO2.IS.INVE") - series("TP.KKO2.IS.CONS")
+    _de_tourists = series("TP.TURIZMYZSY.GK378331476")         # Quarterly: Germany tourist arrivals
+    _kko_total   = series("TP.KKO2.IS.TOP", agg="mean")        # Monthly -> quarterly mean
+    de_yoy       = pct_change(_de_tourists, 4)                 # 4-quarter YoY %
+    kko_sa       = sa(_kko_total)                              # seasonally adjusted (TRAMO/SEATS)
+    inv_cons_gap = series("TP.KKO2.IS.INVE", agg="mean") - series("TP.KKO2.IS.CONS", agg="mean")
     """,
     start="2020-01-01",
     end="2025-12-31",
@@ -466,9 +467,9 @@ print(res["kko_sa"].tail())
 ```python
 from evdschat import calc, pct_change, rolling_mean, sa, series
 
-fr_sa_mom = pct_change(sa(series("TP.TURIZMYZSY.GK378331474")), 1) # France tourists SA MoM %
-auto_3m   = rolling_mean(series("TP.KKO2.IS.29"), 3)               # Motor vehicles capacity util. 3M avg
-res = calc({"France SA MoM": fr_sa_mom, "Auto 3M Avg": auto_3m}, start="2020-01-01")
+fr_sa_qoq = pct_change(sa(series("TP.TURIZMYZSY.GK378331474")), 1)  # Quarterly: France tourists SA QoQ %
+auto_4q   = rolling_mean(series("TP.KKO2.IS.29", agg="mean"), 4)    # Monthly -> quarterly via agg="mean"
+res = calc({"France SA QoQ": fr_sa_qoq, "Auto 4Q Avg": auto_4q}, start="2020-01-01")
 ```
 
 All formula helpers are exported at the top level: `series`, `lag`, `pct_change`, `rolling_mean`, `rolling_sum`, `rebase`, `real`, `sa`, and `trend`. Pass `data=df` to `calc(...)` to evaluate against a local DataFrame offline.
@@ -509,7 +510,7 @@ summary = update(
     date(2020, 1, 1),
     date.today(),
     paths.data_dir(),
-    codes=("TP.KKO2.IS.TOP", "TP.TURIZMYZSY.GK378331476"),
+    codes=("TP.KKO2.IS.TOP", "TP.KKO2.IS.INVE"),
 )
 ```
 
