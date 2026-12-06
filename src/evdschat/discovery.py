@@ -17,7 +17,7 @@ from typing import Any, Protocol
 from jsonschema import ValidationError, validate
 from openai import APIError, AsyncOpenAI
 
-from evdschat.evds import SERIES, fetch_series_metadata
+from evdschat.evds import fetch_series_metadata
 from evdschat.evds_mcp import DISCOVERY_TOOLS, MCPError, open_session
 from evdschat.providers import active_provider_id
 from evdschat.providers_http import (
@@ -279,7 +279,7 @@ class DiscoverySession:
         )
 
     def initial_payload(self, prompt: str) -> dict:
-        return {"request": prompt, "already_available_series": SERIES}
+        return {"request": prompt}
 
     def budget_exhausted_payload(self) -> dict:
         return {

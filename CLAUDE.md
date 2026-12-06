@@ -21,7 +21,7 @@ source .venv/bin/activate
 python -m pip install -e .                       # install (Python >= 3.11)
 evdschat app                                # dashboard (127.0.0.1 only; --port/--host)
 evdschat setup | login | status             # keys -> .env (0600), TCMB OAuth, config check
-evdschat update --start 2020-01-01          # default snapshot series -> CSVs (bare `--start` still works)
+evdschat update --series CODE --start 2020-01-01  # export specified EVDS series -> CSVs (bare `--start` still works)
 evdschat refresh-saved --start 2015-01-01   # recalculate all saved plans (cron)
 evdschat prune-runs --keep 3 [--dry-run]    # prune older cached runs under data/indicator_runs/
 python -m unittest discover -s tests -v          # full test suite (~107 tests, ~5s)
@@ -37,8 +37,7 @@ makes no AI/EVDS calls, but Search/Refine/Recalculate buttons do (paid API / net
 ## Layout and data flow
 
 `src/evdschat/app/dashboard.py` (Streamlit entry point, launched by `cli._app`) renders the search-first
-home page via `indicator_ui.render_indicator_panel`, plus the "core FX position dashboard" of six series
-(`evds.SERIES`). Its theme is script-level config in `app/.streamlit/config.toml` (shipped as package data).
+home page via `indicator_ui.render_indicator_panel`. Its theme is script-level config in `app/.streamlit/config.toml` (shipped as package data).
 
 Package `src/evdschat/`:
 - `evds.py` — evdspy wrapper: `fetch_series` (delegating pagination, period-start date normalization,

@@ -17,7 +17,6 @@ from evdschat.compare import compare
 from evdschat.calculation import CalculationResult, calculate_indicator, source_unit, validate_calculation
 from evdschat.discovery import DiscoveryResult
 from evdschat.evds_mcp import MCPError, connect as connect_tcmb
-from evdschat.evds import SERIES
 from evdschat.indicators import (
     Indicator,
     delete_indicator,
@@ -43,11 +42,11 @@ AUTO_DISCOVERY_DEFAULT = True
 AUTO_DOWNLOAD_DEFAULT = True
 DEFAULT_START = date(2010, 1, 1)
 EXAMPLES = {
-    "Varlıklar / GSYİH": "Varlıklar / GSYİH; para birimleri farklıysa döviz kuruyla çevir",
-    "Short-term FX coverage": "Short-term foreign currency assets / short-term foreign currency liabilities",
-    "Net FX position / GDP": "Net foreign exchange position / GDP, converted to the same currency",
     "Annual inflation": "Annual consumer price inflation",
+    "Policy rate vs CPI": "Compare the CBRT 1-week repo policy rate and annual CPI inflation on one chart",
     "Seasonally adjusted IP": "Get monthly industrial production index and seasonally adjust it with TRAMO/SEATS",
+    "USD/TRY & EUR/TRY": "Plot monthly USD/TRY and EUR/TRY selling rates together",
+    "Current account / GDP": "Current account balance as a percentage of GDP",
 }
 
 
@@ -103,7 +102,7 @@ def _followup_box(conversation: Conversation) -> None:
 
 
 def _source_catalog(discovery: DiscoveryResult | None) -> dict[str, str]:
-    catalog = dict(SERIES)
+    catalog: dict[str, str] = {}
     if discovery is not None:
         catalog.update({item.code: item.catalog_description() for item in discovery.series})
     return catalog
@@ -311,7 +310,7 @@ def _result_card(
                 st.badge("Calculated locally from EVDS", icon=":material/verified:", color="green")
                 if calculation.start and calculation.end:
                     st.badge(f"{calculation.start:%b %Y} – {calculation.end:%b %Y}", color="gray")
-            available_codes = {source.code for source in plan.inputs} if plan is not None else SERIES
+            available_codes = {source.code for source in plan.inputs} if plan is not None else set()
             try:
                 is_seasonal_formula = any(uses_seasonal(item.formula, available_codes) for item in outputs)
             except ValueError:
@@ -433,7 +432,7 @@ def _result_card(
             _stats_pane(indicator, values, frequency, calculation=calculation)
         with panes["Sources"]:
             if plan is None:
-                st.caption("Uses the core EVDS snapshot loaded below.")
+                st.caption("Uses locally loaded EVDS observations.")
             else:
                 st.dataframe(
                     pd.DataFrame({
@@ -679,8 +678,8 @@ def _search_bar() -> tuple[date, date]:
         with st.container(key="composer", border=True), st.form("ai_indicator_form", border=False):
             st.text_area(
                 "Ask about the economy", key="indicator_request", height="content",
-                placeholder="Ask about the economy — e.g. Varlıklar / GSYİH, converted with the exchange rate "
-                            "if the currencies differ",
+                placeholder="Ask about the economy — e.g. annual CPI inflation, USD/TRY vs EUR/TRY, "
+                            "or seasonally adjusted industrial production",
                 max_chars=2000, label_visibility="collapsed",
             )
             with st.container(horizontal=True, vertical_alignment="center", gap="small"):
@@ -699,7 +698,7 @@ def _search_bar() -> tuple[date, date]:
             )
             start, end = st.session_state["start_date"], st.session_state["end_date"]
             with st.popover(f"{start:%Y} – {end:%Y}", icon=":material/date_range:", type="tertiary",
-                            help="Date range for searches, saved indicators and the core dashboard"):
+                            help="Date range for searches and saved indicators"):
                 start = st.date_input(
                     "Start date", key="start_date", min_value=date(1900, 1, 1), max_value=date.today(),
                 )
@@ -860,7 +859,7 @@ def render_indicator_panel(
         st.success(
             "Calculated locally from verified EVDS sources. Review it, then save."
             if result.plan is not None
-            else "Formula proposed. Load the core EVDS data below to preview it, then save.",
+            else "Formula proposed. Validate & preview it after verifying sources, then save.",
             icon=":material/check_circle:",
         )
 
@@ -898,7 +897,7 @@ def render_indicator_panel(
             try:
                 save_indicator(
                     draft, INDICATORS_PATH,
-                    {source.code for source in draft.plan.inputs} if draft.plan else SERIES,
+                    {source.code for source in draft.plan.inputs} if draft.plan else set(catalog),
                     latest_run=run_name,
                 )
                 if pin:
@@ -926,7 +925,7 @@ def render_indicator_panel(
             with st.container(border=True):
                 st.subheader(draft.name, anchor=False)
                 st.code(draft.formula, language=None, wrap_lines=True)
-                st.caption("The formula is valid. Load the core EVDS data below to preview values.")
+                st.caption("The formula is valid. Run an automatic search to fetch observations and preview values.")
                 approve(False)
         else:
             _show_preview(draft, data, "preview", approve)
@@ -997,7 +996,7 @@ def _edit_dialog(indicator: Indicator) -> None:
                     validate_calculation(edited)
                 update_indicator(
                     indicator.name, edited, INDICATORS_PATH,
-                    {source.code for source in edited.plan.inputs} if edited.plan else SERIES,
+                    {source.code for source in edited.plan.inputs} if edited.plan else (),
                 )
             except (ValueError, OSError, sqlite3.Error) as exc:
                 st.error(str(exc))
@@ -1045,7 +1044,7 @@ def _library_tools(saved_list: list[Indicator], start: date, end: date) -> None:
             upload = st.file_uploader("Indicator export (JSON)", type="json", key="import-indicators")
             if upload is not None and st.button("Add indicators", icon=":material/add:", key="import-confirm"):
                 try:
-                    added, skipped = import_indicators(upload.getvalue().decode("utf-8"), INDICATORS_PATH, SERIES)
+                    added, skipped = import_indicators(upload.getvalue().decode("utf-8"), INDICATORS_PATH, ())
                 except (ValueError, UnicodeDecodeError, OSError, sqlite3.Error) as exc:
                     st.error(f"Import failed: {exc}")
                 else:
@@ -1156,7 +1155,7 @@ def _macro_monitor(
                         vals, _ = evaluate_formula(indicator.formula, data)
                         obs = vals.dropna()
                         if obs.empty:
-                            st.caption("No available observations in the loaded core EVDS snapshot.")
+                            st.caption("No available observations in the loaded EVDS data.")
                         else:
                             st.metric("Latest", _format(obs.iloc[-1]), delta_description=indicator.unit)
                             line_chart(
@@ -1255,7 +1254,7 @@ def _saved_indicators(data: pd.DataFrame | None, start: date, end: date) -> list
                     _show_calculation(run, f"saved-{indicator.name}", framed=False)
                 elif indicator.plan is None:
                     if data is None:
-                        st.caption("Load the core EVDS data below to calculate this indicator.")
+                        st.caption("This legacy formula has no verified source plan; run a search to recreate it with verified EVDS sources.")
                     else:
                         _show_preview(indicator, data, f"saved-{indicator.name}", framed=False)
     _show_saved_messages()
@@ -1351,10 +1350,13 @@ def _formula_editor(catalog: dict[str, str]) -> None:
         )
         with st.container(horizontal=True, gap="small"):
             with st.popover("Browse series", icon=":material/menu_book:"):
-                st.dataframe(
-                    pd.DataFrame(catalog.items(), columns=["Code", "Description"]),
-                    hide_index=True, width="stretch", alt="Series codes available to formulas",
-                )
+                if catalog:
+                    st.dataframe(
+                        pd.DataFrame(catalog.items(), columns=["Code", "Description"]),
+                        hide_index=True, width="stretch", alt="Series codes available to formulas",
+                    )
+                else:
+                    st.caption("Run a search or click Find EVDS series via MCP to browse verified series codes.")
             st.button(
                 "Find EVDS series via MCP", icon=":material/travel_explore:",
                 on_click=_flag, args=("find_submitted",),

@@ -8,12 +8,21 @@ from unittest.mock import patch
 import pandas as pd
 
 from evdschat.calculation import calculate_indicator
-from evdschat.evds import SERIES
 from evdschat.indicators import (
     CalculationPlan, Indicator, SeriesInput, delete_indicator, export_indicators, get_latest_run_dir,
     import_indicators, load_indicators, save_indicator, update_indicator,
 )
 from evdschat.saved import latest_run, load_run, prune_runs, refresh_all
+
+
+SERIES = {
+    "TP.FDVY01": "A.Varlıklar-Düzey",
+    "TP.FDVY12": "B.Yükümlülükler-Düzey",
+    "TP.FDVY37": "C.Net Döviz Pozisyonu-Düzey",
+    "TP.FDVY38": "D.Kısa Vadeli Varlıklar-Düzey",
+    "TP.FDVY39": "E.Kısa Vadeli Yükümlülükler-Düzey",
+    "TP.FDVY40": "F.Kısa Vadeli Net Döviz Pozisyonu-Düzey",
+}
 
 
 GDP = SeriesInput("TP.GDP.TEST", "Annual GDP", "YILLIK", "bin TL", "none")

@@ -52,7 +52,7 @@ evdschat app [--port N] [--host ADDR]   dashboard (listens on 127.0.0.1 by defau
 evdschat setup                          keys + TCMB sign-in
 evdschat login                          TCMB sign-in only
 evdschat status                         what is configured (exit code 1 if incomplete)
-evdschat update --start 2020-01-01      export the default EVDS snapshot series to CSV
+evdschat update --series CODE1 CODE2 --start 2020-01-01   export specified EVDS series to CSV
 evdschat refresh-saved --start 2015-01-01   recalculate every saved indicator
 ```
 
@@ -93,11 +93,6 @@ the search box), and click **Search** (or press Enter).
 - No fabricated values are shown before a successful fetch. Stored credentials are
   never echoed back into the dashboard; first-run Setup only writes `.env` when
   running locally on `127.0.0.1` / `localhost`.
-
-An optional collapsible snapshot panel at the bottom of the dashboard also allows
-loading a built-in default EVDS snapshot without running an AI search. Refreshing
-it bypasses the EVDS cache and replaces the session snapshot only after validation;
-failed refreshes report an error and retain the previous snapshot.
 
 ## Formula editor and AI assistance
 
@@ -392,10 +387,10 @@ Files are generated only when clicked. Every chart also has a **Save as PNG** bu
 ## Manual update
 
 ```bash
-evdschat update --start 2010-01-01
-evdschat update --start 2020-01-01 --end 2025-12-31 --output data
+evdschat update --series SERIES_A SERIES_B --start 2010-01-01
+evdschat update --series SERIES_A --start 2020-01-01 --end 2025-12-31 --output data
 # Older form, still supported:
-evdschat --start 2020-01-01
+evdschat --series SERIES_A --start 2020-01-01
 ```
 
 The default output folder is `data/` inside the settings folder.
@@ -431,7 +426,9 @@ from evdschat import paths
 from evdschat.evds import update
 
 paths.load_env()  # reads <settings folder>/.env
-summary = update(date(2020, 1, 1), date.today(), paths.data_dir())
+summary = update(
+    date(2020, 1, 1), date.today(), paths.data_dir(), codes=("SERIES_A", "SERIES_B")
+)
 ```
 
 For separate steps, use `fetch_series`, `normalize_series`, then

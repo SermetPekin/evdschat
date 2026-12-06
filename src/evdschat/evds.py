@@ -11,15 +11,6 @@ from pathlib import Path
 import pandas as pd
 
 
-SERIES = {
-    "TP.FDVY01": "A.Varlıklar-Düzey",
-    "TP.FDVY12": "B.Yükümlülükler-Düzey",
-    "TP.FDVY37": "C.Net Döviz Pozisyonu-Düzey",
-    "TP.FDVY38": "D.Kısa Vadeli Varlıklar-Düzey",
-    "TP.FDVY39": "E.Kısa Vadeli Yükümlülükler-Düzey",
-    "TP.FDVY40": "F.Kısa Vadeli Net Döviz Pozisyonu-Düzey",
-}
-
 # Engine target frequency / aggregation names -> evdspy (EVDS server-side) parameters.
 SERVER_FREQUENCIES = {"monthly": "monthly", "quarterly": "quarterly", "annual": "annually"}
 SERVER_AGGREGATIONS = {"last": "last", "mean": "avg", "sum": "sum"}
@@ -57,7 +48,7 @@ def fetch_series(
         raise ValueError("Server-side aggregation needs a supported target frequency and aggregation.")
     if start_date > end_date:
         raise ValueError("Start date must not be after end date.")
-    selected = tuple(SERIES if codes is None else codes)
+    selected = tuple(codes) if codes is not None and not isinstance(codes, str) else ()
     if (
         isinstance(codes, str) or not 1 <= len(selected) <= 12
         or not all(isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", code) for code in selected)
@@ -161,12 +152,14 @@ def _parse_period(value: object) -> pd.Timestamp:
 
 
 def normalize_series(
-    raw: pd.DataFrame, *, catalog: Mapping[str, str] | None = None
+    raw: pd.DataFrame, *, catalog: Mapping[str, str] | Collection[str] | None = None
 ) -> pd.DataFrame:
     """Return chronological numeric levels; monthly dates denote period starts."""
     if raw.empty:
         raise ValueError("Cannot summarize an empty EVDS response.")
-    selected = SERIES if catalog is None else catalog
+    selected = [col for col in raw.columns if col != "Tarih"] if catalog is None else list(catalog)
+    if not selected:
+        raise ValueError("EVDS response contains no series columns.")
     missing = [column for column in ("Tarih", *selected) if column not in raw.columns]
     if missing:
         raise ValueError(f"EVDS response is missing columns: {', '.join(missing)}")
@@ -189,10 +182,18 @@ def normalize_series(
     return data.sort_values("period").reset_index(drop=True)
 
 
-def summarize_series(data: pd.DataFrame) -> pd.DataFrame:
+def summarize_series(
+    data: pd.DataFrame, *, catalog: Mapping[str, str] | None = None
+) -> pd.DataFrame:
     """Compare the last two non-missing observations for each series."""
+    labels = (
+        {col: col for col in data.columns if col != "period"}
+        if catalog is None else catalog
+    )
+    if not labels:
+        raise ValueError("Cannot summarize data without series columns.")
     rows = []
-    for code, name in SERIES.items():
+    for code, name in labels.items():
         observations = data.loc[data[code].notna(), ["period", code]].sort_values("period")
         if observations.empty:
             raise ValueError(f"No numeric observations for {code} in the requested range.")
@@ -215,10 +216,24 @@ def summarize_series(data: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def update(start_date: date, end_date: date, output_dir: Path) -> pd.DataFrame:
-    """Refetch the full requested range and export raw data and a summary."""
-    raw = fetch_series(start_date, end_date)
-    summary = summarize_series(normalize_series(raw))
+def update(
+    start_date: date,
+    end_date: date,
+    output_dir: Path,
+    *,
+    codes: Collection[str] | Mapping[str, str] | None = None,
+) -> pd.DataFrame:
+    """Refetch the full requested range for the given series and export raw data and a summary."""
+    if codes is None or isinstance(codes, str) or not codes:
+        raise ValueError("Provide 1 to 12 valid EVDS series codes.")
+    if isinstance(codes, Mapping):
+        catalog = dict(codes)
+        code_list = tuple(codes)
+    else:
+        code_list = tuple(codes)
+        catalog = {code: code for code in code_list}
+    raw = fetch_series(start_date, end_date, codes=code_list)
+    summary = summarize_series(normalize_series(raw, catalog=catalog), catalog=catalog)
     output_dir.mkdir(parents=True, exist_ok=True)
     raw.to_csv(output_dir / "evds_data.csv", index=False, encoding="utf-8-sig")
     summary.to_csv(

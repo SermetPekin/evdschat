@@ -31,7 +31,11 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("setup", help="Store API keys and connect TCMB discovery.")
     commands.add_parser("login", help="Sign in to TCMB series discovery (EVDS MCP).")
     commands.add_parser("status", help="Show where settings live and what is configured.")
-    update_parser = commands.add_parser("update", help="Export the default EVDS snapshot series to CSV.")
+    update_parser = commands.add_parser("update", help="Export specified EVDS series to CSV.")
+    update_parser.add_argument(
+        "--series", nargs="+", metavar="CODE",
+        help="One or more EVDS series codes to export (1–12).",
+    )
     _add_range(update_parser, date(2010, 1, 1))
     update_parser.add_argument("--output", type=Path, default=None, help="Output directory (default: <home>/data)")
     refresh = commands.add_parser("refresh-saved", help="Recalculate every saved indicator (for cron/schedulers).")
@@ -45,7 +49,7 @@ def _parser() -> argparse.ArgumentParser:
 def _update(args) -> int:
     output = args.output or paths.data_dir()
     try:
-        summary = update(args.start, args.end, output)
+        summary = update(args.start, args.end, output, codes=args.series)
     except (ValueError, RuntimeError, OSError) as exc:
         print(f"Update failed: {exc}", file=sys.stderr)
         return 1

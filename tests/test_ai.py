@@ -17,10 +17,19 @@ from evdschat.ai import (
     get_assistant,
     suggest_indicator,
 )
-from evdschat.evds import SERIES
 from evdschat.discovery import DiscoveredSeries, DiscoveryResult, MetadataEvidence
 from evdschat.engine_tools import EngineTools
 from datetime import date
+
+
+SERIES = {
+    "TP.FDVY01": "A.Varlıklar-Düzey",
+    "TP.FDVY12": "B.Yükümlülükler-Düzey",
+    "TP.FDVY37": "C.Net Döviz Pozisyonu-Düzey",
+    "TP.FDVY38": "D.Kısa Vadeli Varlıklar-Düzey",
+    "TP.FDVY39": "E.Kısa Vadeli Yükümlülükler-Düzey",
+    "TP.FDVY40": "F.Kısa Vadeli Net Döviz Pozisyonu-Düzey",
+}
 
 
 PROPOSAL = {

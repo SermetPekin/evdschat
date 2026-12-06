@@ -11,7 +11,6 @@ from jsonschema import validate
 
 from evdschat.calculation import FREQUENCIES, PERIODS, RANK, source_unit, validate_calculation
 from evdschat.discovery import DiscoveredSeries, DiscoveryResult, enrich_series_metadata
-from evdschat.evds import SERIES
 from evdschat.indicators import (
     CalculationPlan, Indicator, OutputSeries, SeriesInput, output_series, uses_seasonal, validate_formula,
 )
@@ -172,10 +171,15 @@ class EngineTools:
         self.sources = dict(sources)
         self.start, self.end, self.discovery = start, end, discovery
         self.request = request
-        self.gdp_ratio_requested = bool(
-            re.search(r"\b(?:GDP|GSY[İIı]?H)\b", request, re.IGNORECASE)
-            and set(sources).intersection(SERIES)
-        )
+        has_gdp_mention = bool(re.search(r"\b(?:GDP|GSY[İIı]?H)\b", request, re.IGNORECASE))
+        has_ratio_cue = bool(re.search(
+            r"/|\b(?:ratio|share|percent|pct|to\s+(?:nominal\s+|yearly\s+|annual\s+|quarterly\s+)?(?:GDP|GSY[İIı]?H)|"
+            r"of\s+(?:nominal\s+|yearly\s+|annual\s+|quarterly\s+)?(?:GDP|GSY[İIı]?H)|"
+            r"oran[ıiuü]?|pay[ıiuü]?|bölü)\b",
+            request, re.IGNORECASE,
+        ))
+        has_non_gdp_source = any(not _is_total_gdp(source.name) for source in sources.values())
+        self.gdp_ratio_requested = has_gdp_mention and has_ratio_cue and has_non_gdp_source
         quarterly_gdp_requested = re.search(
             r"(?:quarterly|çeyreklik)\s+(?:nominal\s+)?(?:GDP|GSY[İIı]?H)\b", request, re.IGNORECASE,
         )

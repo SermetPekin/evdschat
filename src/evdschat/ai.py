@@ -12,7 +12,6 @@ from openai import APIError, AuthenticationError, OpenAI, RateLimitError
 
 from evdschat.discovery import DiscoveredSeries, DiscoveryResult, discover_series as run_discovery
 from evdschat.engine_tools import EngineTools, PLAN_SCHEMA, STRICT_PLAN_SCHEMA
-from evdschat.evds import SERIES
 from evdschat.indicators import Indicator, validate_formula
 from evdschat.providers import active_model, active_provider_id, get_provider
 from evdschat.providers_http import (
@@ -688,7 +687,7 @@ def suggest_indicator(
     prompt: str, *, consent: bool, catalog: Mapping[str, str] | None = None
 ) -> Indicator | IndicatorNeedsData:
     _validate_request(prompt, consent)
-    return get_assistant().suggest_indicator(prompt.strip(), SERIES if catalog is None else catalog)
+    return get_assistant().suggest_indicator(prompt.strip(), {} if catalog is None else catalog)
 
 
 def discover_series(prompt: str, *, consent: bool) -> DiscoveryResult:

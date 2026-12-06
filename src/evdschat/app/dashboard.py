@@ -1,13 +1,10 @@
 """Streamlit entry point. Run with: evdschat app."""
 
-from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-import pandas as pd
 import streamlit as st
 
-from evdschat import config, evds, evds_mcp, paths
-from evdschat.charts import line_chart
+from evdschat import config, evds_mcp, paths
 from evdschat.indicator_ui import render_indicator_panel
 from evdschat.providers import PROVIDERS, active_model, get_provider
 
@@ -214,122 +211,16 @@ if not setup.ready:
             if st.button("Finish setup", type="primary", icon=":material/tune:", key="open-setup-banner"):
                 open_setup_dialog()
         if setup.evds_key:
-            st.caption("Your EVDS key is set: the Core FX dashboard and manual formula editor below already work.")
+            st.caption("Your EVDS key is set. Finish connecting your AI provider and TCMB catalog to search indicators.")
         else:
             st.caption("Enter your keys in Setup (or run `evdschat setup` in a terminal). Keys stay in your local `.env`.")
 
 
-def refresh_snapshot() -> None:
-    """Runs before the script so the search results above use the new data on this run."""
-    start, end = st.session_state["start_date"], st.session_state["end_date"]
-    messages = st.session_state["evds_refresh_messages"] = []
-    if start > end:
-        messages.append(("error", "Start date must not be after end date."))
-        return
-    try:
-        raw = evds.fetch_series(start, end)
-        data = evds.normalize_series(raw)
-        summary = evds.summarize_series(data)
-    except (ValueError, RuntimeError, OSError) as exc:
-        messages.append(("error", f"Refresh failed: {exc}"))
-        if "evds_snapshot" in st.session_state:
-            messages.append(("warning", "Showing the previous successful snapshot; it has not been updated."))
-        return
-    st.session_state["evds_snapshot"] = {
-        "raw": raw, "data": data, "summary": summary, "start": start, "end": end,
-        "retrieved_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-    }
-
-
-snapshot = st.session_state.get("evds_snapshot")
-start, end = render_indicator_panel(
-    snapshot["data"] if snapshot else None,
+render_indicator_panel(
+    None,
     setup=setup,
     open_setup=open_setup_dialog,
 )
-
-st.space("medium")
-with st.expander("Core FX position dashboard · six EVDS series", icon=":material/monitoring:"):
-    with st.container(horizontal=True, vertical_alignment="center"):
-        st.caption(
-            f":material/schedule: Loaded {snapshot['start']} → {snapshot['end']} · Updated {snapshot['retrieved_at']}"
-            if snapshot else
-            "Firms' foreign-exchange assets, liabilities and net position, straight from EVDS."
-        )
-        st.button(
-            "Refresh from EVDS", type="primary" if snapshot is None else "secondary",
-            icon=":material/refresh:", on_click=refresh_snapshot,
-            help=f"Uses the search date range: {start:%d %b %Y} – {end:%d %b %Y}",
-        )
-    for kind, message in st.session_state.pop("evds_refresh_messages", []):
-        getattr(st, kind)(message)
-    if snapshot is None:
-        st.dataframe(
-            pd.DataFrame(evds.SERIES.items(), columns=["EVDS code", "Indicator"]),
-            hide_index=True, width="stretch", alt="The six core EVDS series this dashboard tracks",
-        )
-    else:
-        raw, data, summary = snapshot["raw"], snapshot["data"], snapshot["summary"]
-        with st.grid(3, gap="small"):
-            for row in summary.itertuples():
-                delta = f"{row.absolute_change:+,.2f}" if pd.notna(row.absolute_change) else None
-                st.metric(
-                    label=row.description, value=f"{row.latest_value:,.2f}",
-                    delta=delta, delta_color="off",
-                    delta_description=f"vs {row.previous_period:%Y-%m}" if pd.notna(row.previous_period) else None,
-                    border=True, height="stretch",
-                    help=(
-                        f"{row.series} · {row.latest_period:%Y-%m}"
-                        + (f" vs {row.previous_period:%Y-%m}" if pd.notna(row.previous_period) else "")
-                        + ". Native EVDS levels, original units."
-                    ),
-                )
-
-        history_tab, table_tab = st.tabs(["Trends", "Data & downloads"])
-        with history_tab:
-            selected = st.multiselect(
-                "Indicators to chart", options=list(evds.SERIES), default=list(evds.SERIES),
-                format_func=lambda code: evds.SERIES[code],
-            )
-            if not selected:
-                st.caption("Select at least one indicator to display a chart.")
-            else:
-                with st.grid(2, gap="small"):
-                    for code in selected:
-                        with st.container(border=True, height="stretch"):
-                            st.markdown(f"**{evds.SERIES[code]}**  \n:gray[`{code}`]")
-                            line_chart(
-                                data[["period", code]], {code: "EVDS source units"}, height=230,
-                                alt=f"History of {evds.SERIES[code]} over the loaded range",
-                            )
-        with table_tab:
-            st.dataframe(
-                summary, hide_index=True, width="stretch",
-                column_config={
-                    "series": st.column_config.TextColumn("Code", width="small"),
-                    "description": st.column_config.TextColumn("Indicator"),
-                    "observations": st.column_config.NumberColumn("Obs.", format="%d", width="small"),
-                    "latest_period": st.column_config.DateColumn("Latest period", format="YYYY-MM"),
-                    "latest_value": st.column_config.NumberColumn("Latest value", format="localized"),
-                    "previous_period": st.column_config.DateColumn("Previous period", format="YYYY-MM"),
-                    "previous_value": st.column_config.NumberColumn("Previous value", format="localized"),
-                    "absolute_change": st.column_config.NumberColumn("Change", format="localized"),
-                },
-                alt="Latest value and change for each core series",
-            )
-            st.dataframe(
-                raw, hide_index=True, width="stretch", alt="Raw EVDS observations for the loaded range",
-            )
-            with st.container(horizontal=True):
-                st.download_button(
-                    "Observations CSV", data=raw.to_csv(index=False).encode("utf-8-sig"),
-                    file_name="evds_data.csv", mime="text/csv", icon=":material/download:",
-                )
-                st.download_button(
-                    "Summary CSV",
-                    data=summary.to_csv(index=False, date_format="%Y-%m-%d").encode("utf-8-sig"),
-                    file_name="evds_summary.csv", mime="text/csv", icon=":material/download:",
-                )
 
 provider_label = PROVIDERS[setup.ai_provider].label if setup.ai_provider in PROVIDERS else setup.ai_provider
 with st.container(key="footer", horizontal=True, horizontal_alignment="center", vertical_alignment="center", gap="small"):

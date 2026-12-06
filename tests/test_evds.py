@@ -9,13 +9,22 @@ import pandas as pd
 
 from evdschat.cli import main
 from evdschat.evds import (
-    SERIES,
     fetch_series,
     fetch_series_metadata,
     normalize_series,
     summarize_series,
     update,
 )
+
+
+SERIES = {
+    "TP.FDVY01": "A.Varlıklar-Düzey",
+    "TP.FDVY12": "B.Yükümlülükler-Düzey",
+    "TP.FDVY37": "C.Net Döviz Pozisyonu-Düzey",
+    "TP.FDVY38": "D.Kısa Vadeli Varlıklar-Düzey",
+    "TP.FDVY39": "E.Kısa Vadeli Yükümlülükler-Düzey",
+    "TP.FDVY40": "F.Kısa Vadeli Net Döviz Pozisyonu-Düzey",
+}
 
 
 def response() -> pd.DataFrame:
@@ -58,8 +67,8 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn("raw-secret-body", str(ctx.exception))
 
     def test_summary_sorts_periods_skips_missing_and_preserves_negative_levels(self):
-        data = normalize_series(response())
-        summary = summarize_series(data)
+        data = normalize_series(response(), catalog=SERIES)
+        summary = summarize_series(data, catalog=SERIES)
         self.assertEqual(list(data["period"].dt.month), [1, 2, 3, 4])
         self.assertEqual(list(summary["series"]), list(SERIES))
         for row in summary.itertuples():
@@ -71,7 +80,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(row.observations, 2)
 
     def test_single_observation_has_no_invented_change(self):
-        summary = summarize_series(normalize_series(response().iloc[:1]))
+        summary = summarize_series(normalize_series(response().iloc[:1], catalog=SERIES), catalog=SERIES)
         self.assertTrue(summary["previous_period"].isna().all())
         self.assertTrue(summary["previous_value"].isna().all())
         self.assertTrue(summary["absolute_change"].isna().all())
@@ -93,13 +102,13 @@ class WorkflowTests(unittest.TestCase):
             cases.append(invalid_value)
         for raw in cases:
             with self.subTest(raw=raw), self.assertRaises(ValueError):
-                normalize_series(raw)
+                normalize_series(raw, catalog=SERIES)
 
     def test_all_missing_series_is_an_explicit_error(self):
         raw = response()
         raw[next(iter(SERIES))] = None
         with self.assertRaisesRegex(ValueError, "No numeric observations"):
-            summarize_series(normalize_series(raw))
+            summarize_series(normalize_series(raw, catalog=SERIES), catalog=SERIES)
 
     def test_supports_evdspy_native_and_converted_dates(self):
         for periods in (
@@ -111,7 +120,7 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(periods=periods):
                 raw = response().iloc[:2].copy()
                 raw["Tarih"] = periods
-                self.assertEqual(list(normalize_series(raw)["period"].dt.month), [1, 2])
+                self.assertEqual(list(normalize_series(raw, catalog=SERIES)["period"].dt.month), [1, 2])
 
     def test_accepts_actual_evdspy_data_processor_output(self):
         from evdspy.EVDSlocal.index_requests.get_series_indexes import convert
@@ -127,7 +136,7 @@ class WorkflowTests(unittest.TestCase):
             ]
         }
         raw = convert(DataProcessor(payload)())
-        summary = summarize_series(normalize_series(raw))
+        summary = summarize_series(normalize_series(raw, catalog=SERIES), catalog=SERIES)
         self.assertTrue((summary["absolute_change"] == 5).all())
         self.assertTrue((summary["latest_period"] == pd.Timestamp("2025-02-01")).all())
 
@@ -136,7 +145,7 @@ class WorkflowTests(unittest.TestCase):
 
         with patch.dict(os.environ, {"EVDS_API_KEY": "test-key"}):
             with patch("evdspy.get_series", return_value=response()) as get_series:
-                fetch_series(date(2025, 1, 1), date(2025, 4, 30))
+                fetch_series(date(2025, 1, 1), date(2025, 4, 30), codes=tuple(SERIES))
                 get_series.assert_called_once_with(
                     index=tuple(SERIES),
                     start_date="01-01-2025",
@@ -166,18 +175,18 @@ class WorkflowTests(unittest.TestCase):
                 for invalid in (False, None, pd.DataFrame()):
                     get_series.return_value = invalid
                     with self.subTest(invalid=invalid), self.assertRaises(RuntimeError):
-                        fetch_series(date(2025, 1, 1), date(2025, 4, 30))
+                        fetch_series(date(2025, 1, 1), date(2025, 4, 30), codes=tuple(SERIES))
                 get_series.side_effect = EvdsAuthError("invalid key")
                 with self.assertRaisesRegex(ValueError, "EVDS_API_KEY"):
-                    fetch_series(date(2025, 1, 1), date(2025, 4, 30))
+                    fetch_series(date(2025, 1, 1), date(2025, 4, 30), codes=tuple(SERIES))
                 get_series.side_effect = EvdsEmptyDataError("empty")
                 with self.assertRaisesRegex(RuntimeError, "returned no data"):
-                    fetch_series(date(2025, 1, 1), date(2025, 4, 30))
+                    fetch_series(date(2025, 1, 1), date(2025, 4, 30), codes=tuple(SERIES))
                 get_series.side_effect = EvdsRequestError(
                     "timeout", url="https://secret.example/token", response_text="raw-secret-body",
                 )
                 with self.assertRaises(RuntimeError) as ctx:
-                    fetch_series(date(2025, 1, 1), date(2025, 4, 30))
+                    fetch_series(date(2025, 1, 1), date(2025, 4, 30), codes=tuple(SERIES))
                 self.assertNotIn("secret.example", str(ctx.exception))
                 self.assertNotIn("raw-secret-body", str(ctx.exception))
 
@@ -202,22 +211,24 @@ class WorkflowTests(unittest.TestCase):
     def test_fetch_checks_dates_and_credentials_before_request(self):
         with patch.dict(os.environ, {"EVDS_API_KEY": ""}):
             with self.assertRaisesRegex(ValueError, "Start date"):
-                fetch_series(date(2025, 2, 1), date(2025, 1, 1))
-            with self.assertRaisesRegex(ValueError, "EVDS_API_KEY"):
+                fetch_series(date(2025, 2, 1), date(2025, 1, 1), codes=("TP.FDVY01",))
+            with self.assertRaisesRegex(ValueError, "EVDS series codes"):
                 fetch_series(date(2025, 1, 1), date(2025, 2, 1))
+            with self.assertRaisesRegex(ValueError, "EVDS_API_KEY"):
+                fetch_series(date(2025, 1, 1), date(2025, 2, 1), codes=("TP.FDVY01",))
 
     def test_update_exports_raw_data_and_replaces_revised_values(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
             with patch("evdschat.evds.fetch_series", return_value=response()):
-                update(date(2025, 1, 1), date(2025, 4, 30), output)
+                update(date(2025, 1, 1), date(2025, 4, 30), output, codes=SERIES)
             stored = pd.read_csv(output / "evds_data.csv")
             self.assertEqual(list(stored.columns), ["Tarih", *SERIES])
             self.assertEqual(stored["Tarih"].iloc[0], "2025-03")
             revised = response()
             revised.loc[0, next(iter(SERIES))] = "-3"
             with patch("evdschat.evds.fetch_series", return_value=revised):
-                update(date(2025, 1, 1), date(2025, 4, 30), output)
+                update(date(2025, 1, 1), date(2025, 4, 30), output, codes=SERIES)
             summary = pd.read_csv(output / "evds_summary.csv")
             self.assertEqual(len(summary), 6)
             self.assertEqual(summary.loc[0, "latest_value"], -3)
@@ -230,7 +241,7 @@ class WorkflowTests(unittest.TestCase):
             existing.write_text("previous successful export", encoding="utf-8")
             with patch("evdschat.evds.fetch_series", return_value=pd.DataFrame()):
                 with self.assertRaises(ValueError):
-                    update(date(2025, 1, 1), date(2025, 4, 30), output)
+                    update(date(2025, 1, 1), date(2025, 4, 30), output, codes=SERIES)
             self.assertEqual(existing.read_text(), "previous successful export")
 
     def test_cli_reports_failure_with_nonzero_exit(self):

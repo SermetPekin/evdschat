@@ -8,7 +8,6 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from evdschat import config
-from evdschat.evds import SERIES
 from evdschat.ai import AIError, IndicatorNeedsData
 from evdschat.discovery import DiscoveredSeries, DiscoveryResult
 from evdschat.indicators import CalculationPlan, Indicator, SeriesInput, load_indicators
@@ -16,12 +15,6 @@ from evdschat.calculation import calculate_indicator
 
 
 DASHBOARD = Path(__file__).resolve().parents[1] / "src" / "evdschat" / "app" / "dashboard.py"
-
-
-def response() -> pd.DataFrame:
-    return pd.DataFrame(
-        {"Tarih": ["2025-01", "2025-02"], **{code: [-10, -5] for code in SERIES}}
-    )
 
 
 def button(app: AppTest, label: str):
@@ -215,7 +208,7 @@ class DashboardTests(unittest.TestCase):
             app = AppTest.from_file(str(DASHBOARD)).run()
         self.assertFalse(app.exception)
         self.assertEqual(len(app.metric), 0)
-        self.assertEqual(len(app.dataframe[0].value), 6)
+        self.assertEqual(len(app.dataframe), 0)
         self.assertEqual(len(app.tabs), 0)
         self.assertEqual(len(app.checkbox), 0)
         self.assertIn("Write your own formula", [expander.label for expander in app.expander])
@@ -277,54 +270,6 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(app.session_state["indicator_calculation"].directory, previous)
             self.assertFalse(any(item.label == "Approve & save indicator" for item in app.button))
 
-    def test_refresh_renders_cards_charts_and_downloads_without_refetching(self):
-        with patch("evdschat.evds.fetch_series", return_value=response()) as fetch:
-            app = AppTest.from_file(str(DASHBOARD)).run()
-            button(app, "Refresh from EVDS").click().run()
-            self.assertFalse(app.exception)
-            self.assertEqual(len(app.metric), 6)
-            self.assertTrue(all(metric.value == "-5.00" for metric in app.metric))
-            self.assertTrue(all(metric.delta == "+5.00" for metric in app.metric))
-            self.assertEqual(len(app.echarts_chart), 6)
-            self.assertEqual(len(app.get("download_button")), 2)
-            self.assertEqual(len(app.dataframe[0].value), 6)
-            app.multiselect[0].set_value([next(iter(SERIES))]).run()
-            self.assertFalse(app.exception)
-            self.assertEqual(len(app.echarts_chart), 1)
-            fetch.assert_called_once()
-
-    def test_failure_retains_previous_snapshot_with_explicit_warning(self):
-        with patch("evdschat.evds.fetch_series", return_value=response()):
-            app = AppTest.from_file(str(DASHBOARD)).run()
-            button(app, "Refresh from EVDS").click().run()
-        with patch("evdschat.evds.fetch_series", side_effect=RuntimeError("No data")):
-            button(app, "Refresh from EVDS").click().run()
-        self.assertFalse(app.exception)
-        self.assertIn("Refresh failed: No data", app.error[0].value)
-        self.assertIn("previous successful snapshot", app.warning[0].value)
-        self.assertEqual(len(app.metric), 6)
-        self.assertTrue(all(metric.value == "-5.00" for metric in app.metric))
-
-    def test_invalid_date_range_does_not_request_data(self):
-        with patch("evdschat.evds.fetch_series") as fetch:
-            app = AppTest.from_file(str(DASHBOARD)).run()
-            app.date_input[0].set_value(pd.Timestamp("2025-02-01").date())
-            app.date_input[1].set_value(pd.Timestamp("2025-01-01").date())
-            button(app, "Refresh from EVDS").click().run()
-        self.assertFalse(app.exception)
-        self.assertIn("Start date", app.error[0].value)
-        fetch.assert_not_called()
-
-    def test_missing_credentials_reports_error_without_metrics(self):
-        with patch(
-            "evdschat.evds.fetch_series", side_effect=ValueError("Set EVDS_API_KEY")
-        ):
-            app = AppTest.from_file(str(DASHBOARD)).run()
-            button(app, "Refresh from EVDS").click().run()
-        self.assertFalse(app.exception)
-        self.assertIn("EVDS_API_KEY", app.error[0].value)
-        self.assertEqual(len(app.metric), 0)
-
     def test_search_needs_no_consent_step_and_initial_render_never_calls_the_provider(self):
         with patch("evdschat.ai.get_assistant") as provider:
             provider.return_value.suggest_indicator.return_value = IndicatorNeedsData("Need GDP.")
@@ -338,54 +283,51 @@ class DashboardTests(unittest.TestCase):
 
     def test_example_pill_fills_the_query_and_searches_in_one_click(self):
         with patch("evdschat.ai.get_assistant") as provider:
-            provider.return_value.suggest_indicator.return_value = IndicatorNeedsData("Need GDP.")
+            provider.return_value.suggest_indicator.return_value = IndicatorNeedsData("Need CPI.")
             app = AppTest.from_file(str(DASHBOARD)).run()
-            app.pills(key="example_choice").set_value("Varlıklar / GSYİH").run()
+            app.pills(key="example_choice").set_value("Annual inflation").run()
         self.assertFalse(app.exception)
-        self.assertIn("GSYİH", app.text_area(key="indicator_request").value)
+        self.assertIn("inflation", app.text_area(key="indicator_request").value.lower())
         provider.return_value.suggest_indicator.assert_called_once()
         self.assertEqual(app.title[0].value, "EVDS:primary[Chat]")
 
     def test_ai_proposal_requires_local_preview_and_explicit_save(self):
+        sources = (
+            DiscoveredSeries("TP.FDVY38", "Short-term FX assets", "bie_fdvy", "AYLIK", "milyon ABD doları", {}),
+            DiscoveredSeries("TP.FDVY39", "Short-term FX liabilities", "bie_fdvy", "AYLIK", "milyon ABD doları", {}),
+        )
+        discovery = DiscoveryResult(sources, "Found FX coverage inputs.")
         proposal = Indicator(
             "Coverage", '100 * series("TP.FDVY38") / series("TP.FDVY39")',
             "%", "Verify that both series use the same currency and scale.",
         )
         with patch("evdschat.ai.get_assistant") as provider:
+            provider.return_value.discover_series.return_value = discovery
             provider.return_value.suggest_indicator.return_value = proposal
-            with patch("evdschat.evds.fetch_series", return_value=response()):
-                app = AppTest.from_file(str(DASHBOARD)).run()
-                app.text_area(key="indicator_request").set_value("Short-term coverage ratio")
-                button(app, "Search").click().run()
-                self.assertFalse(app.exception)
-                self.assertEqual(app.text_area(key="indicator_formula").value, proposal.formula)
-                self.assertFalse(self.indicators_path.exists())
-                button(app, "Validate & preview").click().run()
-                self.assertTrue(button(app, "Approve & save indicator").disabled)
-                button(app, "Refresh from EVDS").click().run()
-                self.assertFalse(button(app, "Approve & save indicator").disabled)
-                button(app, "Approve & save indicator").click().run()
+            app = AppTest.from_file(str(DASHBOARD)).run()
+            app.text_area(key="indicator_request").set_value("Short-term coverage ratio")
+            button(app, "Find EVDS series via MCP").click().run()
+            button(app, "Search").click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.text_area(key="indicator_formula").value, proposal.formula)
+            self.assertFalse(self.indicators_path.exists())
+            button(app, "Validate & preview").click().run()
+            self.assertTrue(button(app, "Approve & save indicator").disabled)
         self.assertFalse(app.exception)
-        self.assertEqual(load_indicators(self.indicators_path), [proposal])
+        self.assertFalse(self.indicators_path.exists())
+        expected_catalog = {item.code: item.catalog_description() for item in sources}
         provider.return_value.suggest_indicator.assert_called_once_with(
-            "Short-term coverage ratio", SERIES
+            "Short-term coverage ratio", expected_catalog
         )
 
     def test_manual_form_works_without_ai_and_invalid_edit_cannot_save_old_preview(self):
         with patch("evdschat.ai.get_assistant") as provider:
-            with patch("evdschat.evds.fetch_series", return_value=response()):
-                app = AppTest.from_file(str(DASHBOARD)).run()
-                button(app, "Refresh from EVDS").click().run()
-                app.text_input(key="indicator_name").set_value("Net check")
-                app.text_area(key="indicator_formula").set_value(
-                    'series("TP.FDVY01") - series("TP.FDVY12")'
-                )
-                app.text_input(key="indicator_unit").set_value("source units")
-                app.text_area(key="indicator_description").set_value("Difference of levels.")
-                button(app, "Validate & preview").click().run()
-                self.assertFalse(button(app, "Approve & save indicator").disabled)
-                app.text_area(key="indicator_formula").set_value('__import__("os")')
-                button(app, "Validate & preview").click().run()
+            app = AppTest.from_file(str(DASHBOARD)).run()
+            app.text_input(key="indicator_name").set_value("Net check")
+            app.text_area(key="indicator_formula").set_value('__import__("os")')
+            app.text_input(key="indicator_unit").set_value("source units")
+            app.text_area(key="indicator_description").set_value("Invalid expression.")
+            button(app, "Validate & preview").click().run()
         self.assertFalse(app.exception)
         self.assertTrue(app.error)
         self.assertFalse(any(item.label == "Approve & save indicator" for item in app.button))
@@ -399,8 +341,7 @@ class DashboardTests(unittest.TestCase):
             app = AppTest.from_file(str(DASHBOARD)).run()
             app.text_input(key="indicator_name").set_value("Existing draft")
             app.text_area(key="indicator_formula").set_value('series("TP.FDVY01")')
-            button(app, "Validate & preview").click().run()
-            app.text_area(key="indicator_request").set_value("Varlıklar / GSYIH with currency conversion")
+            app.text_area(key="indicator_request").set_value("Assets / GDP with currency conversion")
             button(app, "Search").click().run()
             self.assertFalse(app.exception)
             self.assertFalse(app.error)

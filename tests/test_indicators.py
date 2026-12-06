@@ -6,11 +6,20 @@ from pathlib import Path
 
 import pandas as pd
 
-from evdschat.evds import SERIES
 from evdschat.indicators import (
     formula_lookback,
     CalculationPlan, Indicator, SeriesInput, evaluate_formula, load_indicators, save_indicator, validate_formula,
 )
+
+
+SERIES = {
+    "TP.FDVY01": "A.Varlıklar-Düzey",
+    "TP.FDVY12": "B.Yükümlülükler-Düzey",
+    "TP.FDVY37": "C.Net Döviz Pozisyonu-Düzey",
+    "TP.FDVY38": "D.Kısa Vadeli Varlıklar-Düzey",
+    "TP.FDVY39": "E.Kısa Vadeli Yükümlülükler-Düzey",
+    "TP.FDVY40": "F.Kısa Vadeli Net Döviz Pozisyonu-Düzey",
+}
 
 
 class IndicatorTests(unittest.TestCase):
