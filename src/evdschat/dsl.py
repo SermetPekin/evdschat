@@ -853,7 +853,8 @@ def calculate_manual(
         series_name = meta.get("SERIE.NAME.ENG") or meta.get("SERIE.NAME") or code
         freq_str = meta["FREQUENCY.STR"]
         raw_unit = _metadata_unit(meta) or "source units"
-        datagroup = meta.get("DATAGROUP.CODE", "").strip()
+        raw_datagroup = meta.get("DATAGROUP.CODE", "").strip()
+        datagroup = raw_datagroup if re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", raw_datagroup) else ""
         candidate = SeriesInput(
             code=code, name=series_name, frequency=freq_str, unit=raw_unit, aggregation=agg, datagroup=datagroup,
         )
@@ -881,7 +882,7 @@ def calculate_manual(
             f"Manual EVDS formula evaluated locally at {target} frequency.",
             "Source metadata resolved via evdspy.get_metadata; missing periods are never filled.",
         ),
-        series=tuple(output_items) if len(output_items) > 1 else None,
+        series=tuple(output_items) if len(output_items) > 1 else (),
     )
     indicator = Indicator(resolved_name, first_formula, primary_unit, resolved_desc, plan)
     target_root = output_root or (paths.data_dir() / "indicator_runs")
