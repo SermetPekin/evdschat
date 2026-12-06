@@ -400,6 +400,9 @@ def _metadata_unit(metadata: Mapping[str, str]) -> str:
     if unit:
         return unit
     names = [metadata.get(key, "") for key in ("SERIE.NAME", "SERIE.NAME.ENG")]
+    quote = _FX_QUOTE_RE.fullmatch(metadata.get("SERIE.CODE", "").strip())
+    if quote and any(re.search(rf"\b{quote[1]}\b", name) for name in names):
+        return "Türk lirası"
     if any(
         name.casefold() == "general index"
         or (
@@ -411,6 +414,27 @@ def _metadata_unit(metadata: Mapping[str, str]) -> str:
     ):
         return "index"
     return ""
+
+
+def _series_name(code: str, metadata: Mapping[str, str]) -> str:
+    """Return a display name from EVDS metadata, preserving FX currency tags for quote verification."""
+    eng = metadata.get("SERIE.NAME.ENG", "").strip()
+    tr = metadata.get("SERIE.NAME", "").strip()
+    quote = _FX_QUOTE_RE.fullmatch(code)
+    if quote:
+        currency = quote[1]
+        for candidate in (eng, tr):
+            if candidate and re.search(rf"\b{currency}\b", candidate):
+                return candidate
+    return eng or tr or code
+
+
+def _unscaled_placeholder_unit(code: str, series_name: str) -> str:
+    """Return a unit string whose scaling factor is 1.0 and passes calculation.source_unit."""
+    quote = _FX_QUOTE_RE.fullmatch(code)
+    if quote and re.search(rf"\b{quote[1]}\b", series_name):
+        return "Türk lirası"
+    return "ratio"
 
 
 def resolve_aggregation(
@@ -476,6 +500,7 @@ def calc(
     frequency: str | None = None,
     aggregation: str | Mapping[str, str] | None = None,
     scale_units: bool = True,
+    unit_overrides: Mapping[str, str] | None = None,
     data: pd.DataFrame | None = None,
     name: str | None = None,
 ) -> CalcResult:
@@ -595,8 +620,9 @@ def calc(
         if native is None:
             raise ValueError(f"{code}: unsupported or missing native frequency in EVDS metadata ({freq_str!r}).")
         native_freqs[code] = native
-        names_map[code] = meta.get("SERIE.NAME.ENG") or meta.get("SERIE.NAME") or code
-        raw_units[code] = _metadata_unit(meta)
+        names_map[code] = _series_name(code, meta)
+        override = (unit_overrides.get(code, "").strip() if unit_overrides else "")
+        raw_units[code] = override or _metadata_unit(meta)
 
     coarsest = max(native_freqs.values(), key=RANK.__getitem__)
     if frequency is None:
@@ -651,7 +677,7 @@ def calc(
                 _, _, canonical = source_unit(candidate)
             except ValueError:
                 warnings.append(f"{code}: unrecognized EVDS unit {raw_unit!r}; kept in unscaled source units.")
-                inputs.append(SeriesInput(code, names_map[code], freq_str, "ratio", agg))
+                inputs.append(SeriesInput(code, names_map[code], freq_str, _unscaled_placeholder_unit(code, names_map[code]), agg))
                 resolved_units[code] = raw_unit
             else:
                 inputs.append(candidate)
@@ -659,7 +685,7 @@ def calc(
         else:
             if scale_units and not raw_unit:
                 warnings.append(f"{code}: EVDS metadata has no unit; kept in unscaled source units.")
-            inputs.append(SeriesInput(code, names_map[code], freq_str, "ratio", agg))
+            inputs.append(SeriesInput(code, names_map[code], freq_str, _unscaled_placeholder_unit(code, names_map[code]), agg))
             resolved_units[code] = raw_unit or "source units"
 
     lookback = max(formula_lookback(expr_str, code_set) for expr_str in formulas.values())
@@ -758,11 +784,23 @@ def _infer_output_unit(formula: str, input_units: Mapping[str, str]) -> str:
                     return "ratio"
                 if left and not right:
                     return left
+                if left and right and "/" in right:
+                    num, den = (part.strip() for part in right.split("/", 1))
+                    if num == left:
+                        return den
             if isinstance(node.op, ast.Mult):
                 if left == "ratio" and isinstance(node.right, ast.Constant) and node.right.value == 100:
                     return "%"
                 if right == "ratio" and isinstance(node.left, ast.Constant) and node.left.value == 100:
                     return "%"
+                if left and right and "/" in right:
+                    num, den = (part.strip() for part in right.split("/", 1))
+                    if den == left:
+                        return num
+                if left and right and "/" in left:
+                    num, den = (part.strip() for part in left.split("/", 1))
+                    if den == right:
+                        return num
                 if left and not right:
                     return left
                 if right and not left:
@@ -857,7 +895,7 @@ def calculate_manual(
         meta = metadata_map[code]
         native = native_freqs[code]
         agg = resolve_aggregation(code, native, target, inline_agg=inline_aggs.get(code))
-        series_name = meta.get("SERIE.NAME.ENG") or meta.get("SERIE.NAME") or code
+        series_name = _series_name(code, meta)
         freq_str = meta["FREQUENCY.STR"]
         raw_unit = _metadata_unit(meta) or "source units"
         raw_datagroup = meta.get("DATAGROUP.CODE", "").strip()

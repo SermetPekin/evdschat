@@ -1545,6 +1545,12 @@ def _send_to_playground(indicator: Indicator) -> None:
     )
     st.session_state["playground_open"] = True
     st.session_state["playground_sent_notice"] = indicator.name
+    if plan is not None:
+        known = dict(st.session_state.get("playground_unit_overrides") or {})
+        for item in plan.inputs:
+            if item.unit:
+                known[item.code] = item.unit
+        st.session_state["playground_unit_overrides"] = known
     st.session_state.pop("playground-expander", None)
 
 
@@ -1717,6 +1723,7 @@ def _formula_playground_panel(start: date, end: date) -> None:
                         end=end,
                         frequency=target_freq,
                         scale_units=scale_units,
+                        unit_overrides=st.session_state.get("playground_unit_overrides"),
                     )
             except (ValueError, RuntimeError, OSError) as exc:
                 st.error(str(exc))

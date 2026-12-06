@@ -134,6 +134,36 @@ class ExprAndParserTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exchange-rate levels must not be summed"):
             resolve_aggregation("TP.DK.USD.A.YTL", "monthly", "annual", inline_agg="sum")
 
+    def test_metadata_unit_and_name_recognize_tcmb_fx_quotes_when_unit_is_blank(self):
+        from evdschat.dsl import _infer_output_unit, _metadata_unit, _series_name, _unscaled_placeholder_unit
+
+        fx_meta = {
+            "SERIE.CODE": "TP.DK.USD.A.YTL",
+            "SERIE.NAME": "(USD) ABD Doları (Döviz Alış)",
+            "SERIE.NAME.ENG": "US Dollar (Buying)",
+            "UNIT": "",
+        }
+        self.assertEqual(_metadata_unit(fx_meta), "Türk lirası")
+        self.assertEqual(_series_name("TP.DK.USD.A.YTL", fx_meta), "(USD) ABD Doları (Döviz Alış)")
+        self.assertEqual(_unscaled_placeholder_unit("TP.DK.USD.A.YTL", "(USD) ABD Doları (Döviz Alış)"), "Türk lirası")
+        self.assertEqual(
+            _metadata_unit({"SERIE.CODE": "TP.DK.USD.A.YTL", "SERIE.NAME": "Unrelated", "UNIT": ""}),
+            "",
+        )
+        # USD * (TRY/USD) / rolling-4Q TRY * 100 infers "%"
+        expr = (
+            '100 * (series("TP.FDVY12") * series("TP.DK.USD.A.YTL") / '
+            '(series("TP.GSYIH20.BY.B1GQ") + lag(series("TP.GSYIH20.BY.B1GQ"), 1) '
+            '+ lag(series("TP.GSYIH20.BY.B1GQ"), 2) + lag(series("TP.GSYIH20.BY.B1GQ"), 3)))'
+        )
+        self.assertEqual(
+            _infer_output_unit(
+                expr,
+                {"TP.FDVY12": "USD", "TP.DK.USD.A.YTL": "TRY/USD", "TP.GSYIH20.BY.B1GQ": "TRY"},
+            ),
+            "%",
+        )
+
     def test_parse_formulas_supports_single_multiline_block_and_mapping(self):
         single = parse_formulas(
             """
@@ -288,6 +318,74 @@ class CalcAndAskTests(unittest.TestCase):
         self.assertEqual(res.indicator.unit, "%")
         self.assertEqual(len(res.values), 24)
         self.assertIsNotNone(res.directory)
+
+    def test_calc_fx_to_gdp_formula_with_blank_metadata_units_and_unit_overrides(self):
+        # Exercises the exact FX liabilities / 4-quarter nominal GDP formula with server-aggregated daily FX.
+        months = pd.date_range("2022-01-01", "2024-12-01", freq="MS")
+        quarters = pd.date_range("2022-01-01", "2024-10-01", freq="QS")
+        fx_q = pd.DataFrame({"Tarih": quarters, "TP.DK.USD.A.YTL": [20.0] * len(quarters)})
+        liab_m = pd.DataFrame({"Tarih": months.strftime("%Y-%m"), "TP.FDVY12": [100.0] * len(months)})
+        gdp_q = pd.DataFrame({"Tarih": quarters, "TP.GSYIH20.BY.B1GQ": [1_000_000.0] * len(quarters)})
+        metas = {
+            "TP.FDVY12": {
+                "SERIE.CODE": "TP.FDVY12",
+                "SERIE.NAME": "Reel Sektör Döviz Yükümlülükleri",
+                "FREQUENCY.STR": "AYLIK",
+                "UNIT": "",
+            },
+            "TP.DK.USD.A.YTL": {
+                "SERIE.CODE": "TP.DK.USD.A.YTL",
+                "SERIE.NAME": "(USD) ABD Doları (Döviz Alış)",
+                "SERIE.NAME.ENG": "US Dollar (Buying)",
+                "FREQUENCY.STR": "GÜNLÜK",
+                "UNIT": "",
+            },
+            "TP.GSYIH20.BY.B1GQ": {
+                "SERIE.CODE": "TP.GSYIH20.BY.B1GQ",
+                "SERIE.NAME": "GSYİH Cari Fiyatlarla",
+                "FREQUENCY.STR": "ÜÇ AYLIK",
+                "UNIT": "",
+            },
+        }
+        formula = (
+            "# Reel sektör döviz yükümlülükleri / son dört çeyrek nominal GSYİH\n"
+            '100*(series("TP.FDVY12", agg="last")*series("TP.DK.USD.A.YTL", agg="last")/'
+            '(series("TP.GSYIH20.BY.B1GQ")+lag(series("TP.GSYIH20.BY.B1GQ"),1)'
+            '+lag(series("TP.GSYIH20.BY.B1GQ"),2)+lag(series("TP.GSYIH20.BY.B1GQ"),3)))'
+        )
+
+        def fake_fetch(_start, _end, *, codes=None, frequency=None, aggregation=None):
+            code = next(iter(codes))
+            if code == "TP.DK.USD.A.YTL":
+                return fx_q
+            if code == "TP.FDVY12":
+                return liab_m
+            return gdp_q
+
+        with patch("evdschat.paths.load_env"), patch(
+            "evdschat.evds.fetch_series_metadata", side_effect=lambda code, *_a, **_k: metas[code]
+        ), patch(
+            "evdschat.evds.fetch_series_coverage", return_value=(date(2020, 1, 1), date(2024, 12, 31))
+        ), patch("evdschat.evds.fetch_series", side_effect=fake_fetch):
+            # Without unit_overrides: must not fail on TP.DK.USD.A.YTL quote verification
+            plain = calc(formula, start="2023-01-01", end="2024-12-31", frequency="quarterly")
+            # With MCP unit_overrides: 100 * (100e6 USD * 20 TRY/USD) / (4 * 1e6 * 1e3 TRY) = 50.0%
+            scaled = calc(
+                formula,
+                start="2023-01-01",
+                end="2024-12-31",
+                frequency="quarterly",
+                unit_overrides={
+                    "TP.FDVY12": "milyon ABD doları",
+                    "TP.DK.USD.A.YTL": "Türk lirası",
+                    "TP.GSYIH20.BY.B1GQ": "bin TL",
+                },
+            )
+        self.assertEqual(plain.frequency, "quarterly")
+        self.assertEqual(plain.units["TP.DK.USD.A.YTL"], "TRY/USD")
+        self.assertEqual(len(plain.values.dropna()), 8)
+        self.assertAlmostEqual(float(scaled.values.dropna().iloc[-1]), 50.0)
+        self.assertEqual(scaled.units, {"TP.FDVY12": "USD", "TP.DK.USD.A.YTL": "TRY/USD", "TP.GSYIH20.BY.B1GQ": "TRY"})
 
     def test_ask_delegates_to_workflow(self):
         sentinel = object()
