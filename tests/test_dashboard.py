@@ -582,6 +582,38 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(saved_items[0].name, "KKO Level")
         self.assertIsNotNone(saved_items[0].plan)
 
+    def test_manual_formula_with_new_ticker_ignores_previous_ai_plan(self):
+        old_source = SeriesInput("TP.CPI", "CPI", "AYLIK", "index", "none")
+        old_ai = Indicator("CPI", 'series("TP.CPI")', "index", "CPI.", CalculationPlan("monthly", (old_source,)))
+        fx_df = pd.DataFrame({
+            "Tarih": ["01-12-2024", "02-12-2024"],
+            "TP.DK.USD.A.YTL": [34.50, 34.75],
+        })
+        fx_meta = {
+            "SERIE.CODE": "TP.DK.USD.A.YTL",
+            "DATAGROUP.CODE": "bie_dkdovytl",
+            "SERIE.NAME": "(USD) ABD Doları (Döviz Alış)",
+            "FREQUENCY.STR": "GÜNLÜK",
+            "UNIT": "Türk lirası",
+        }
+        runs = self.indicators_path.parent / "runs"
+        with patch("evdschat.evds.fetch_series_metadata", return_value=fx_meta), patch(
+            "evdschat.evds.fetch_series", return_value=fx_df
+        ), patch("evdschat.indicator_ui.AUTO_DOWNLOAD_DEFAULT", True), patch(
+            "evdschat.indicator_ui.RUNS_PATH", runs
+        ):
+            app = AppTest.from_file(str(DASHBOARD)).run()
+            app.session_state["indicator_ai_result"] = old_ai
+            app.run()
+            app.date_input[0].set_value(pd.Timestamp("2024-12-01").date())
+            app.date_input[1].set_value(pd.Timestamp("2024-12-31").date())
+            app.text_input(key="indicator_name").set_value("USD/TRY")
+            app.text_area(key="indicator_formula").set_value('series("TP.DK.USD.A.YTL")')
+            button(app, "Validate & preview").click().run()
+            self.assertFalse(app.exception)
+            self.assertFalse(app.error)
+            self.assertEqual(app.metric[0].value, "34.75")
+
 
 if __name__ == "__main__":
     unittest.main()

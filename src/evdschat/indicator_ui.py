@@ -872,14 +872,25 @@ def render_indicator_panel(
     if preview:
         st.session_state.pop("indicator_preview", None)
         st.session_state.pop("indicator_preview_editor", None)
-        st.session_state.pop("indicator_preview_editor", None)
         try:
             plan = result.plan if isinstance(result, Indicator) else None
             selected_freq = st.session_state.get("manual_frequency", "Auto (finest common)")
             manual_freq = None if selected_freq == "Auto (finest common)" else selected_freq
-            if plan is not None:
+            use_existing_plan = False
+            if plan is not None and manual_freq is None:
+                try:
+                    parsed_formulas, inline_aggs = dsl.parse_dsl(
+                        editor[1], default_name=editor[0].strip() or "value",
+                    )
+                except ValueError:
+                    parsed_formulas, inline_aggs = {}, {}
+                if len(parsed_formulas) == 1 and not inline_aggs:
+                    plan_codes = {item.code for item in plan.inputs}
+                    ref_codes = set(dsl.extract_series_codes(next(iter(parsed_formulas.values()))))
+                    use_existing_plan = bool(ref_codes) and ref_codes == plan_codes
+            if use_existing_plan:
                 indicator = Indicator(*editor, plan)
-                validate_formula(indicator.formula, catalog)
+                validate_formula(indicator.formula, {item.code for item in plan.inputs})
                 validate_calculation(indicator)
                 st.session_state["indicator_calculation"] = calculate_indicator(indicator, start, end)
             elif AUTO_DOWNLOAD_DEFAULT:
@@ -916,7 +927,6 @@ def render_indicator_panel(
         or (expected_editor is None and editor != (draft.name, draft.formula, draft.unit, draft.description))
     ):
         st.session_state.pop("indicator_preview", None)
-        st.session_state.pop("indicator_preview_editor", None)
         st.session_state.pop("indicator_preview_editor", None)
         draft = None
         st.caption(":material/edit: The formula changed. Preview it again before saving.")
