@@ -103,11 +103,14 @@ class ExprAndParserTests(unittest.TestCase):
             parse_dsl('series("TP.FLOW", freq="annual")')
 
     def test_resolve_aggregation_requires_explicit_rule_on_downsampling(self):
-        # Same frequency: defaults to "none" and rejects downsampling agg
+        # Same frequency: defaults to "none", ignores global string fallback, rejects explicit per-series agg
         self.assertEqual(resolve_aggregation("TP.A", "monthly", "monthly"), "none")
         self.assertEqual(resolve_aggregation("TP.A", "monthly", "monthly", inline_agg="none"), "none")
+        self.assertEqual(resolve_aggregation("TP.A", "quarterly", "quarterly", calc_aggregation="mean"), "none")
         with self.assertRaisesRegex(ValueError, "already monthly"):
             resolve_aggregation("TP.A", "monthly", "monthly", inline_agg="sum")
+        with self.assertRaisesRegex(ValueError, "already quarterly"):
+            resolve_aggregation("TP.A", "quarterly", "quarterly", calc_aggregation={"TP.A": "mean"})
 
         # Downsampling: missing agg raises explicit guidance (no silent "last"!)
         with self.assertRaisesRegex(ValueError, "requires an explicit aggregation"):
@@ -115,14 +118,15 @@ class ExprAndParserTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires an explicit aggregation"):
             resolve_aggregation("TP.A", "monthly", "annual", inline_agg="none")
 
-        # Explicit inline or calc-level aggregation succeeds
+        # Explicit inline or calc-level aggregation succeeds; inline agg overrides global string default
         self.assertEqual(resolve_aggregation("TP.A", "monthly", "annual", inline_agg="sum"), "sum")
         self.assertEqual(resolve_aggregation("TP.A", "monthly", "annual", calc_aggregation="mean"), "mean")
         self.assertEqual(resolve_aggregation("TP.A", "monthly", "annual", calc_aggregation={"TP.A": "last"}), "last")
+        self.assertEqual(resolve_aggregation("TP.A", "monthly", "annual", inline_agg="sum", calc_aggregation="mean"), "sum")
 
-        # Conflicting inline vs calc-level raises
+        # Conflicting inline vs per-series mapping raises
         with self.assertRaisesRegex(ValueError, "conflicting aggregation"):
-            resolve_aggregation("TP.A", "monthly", "annual", inline_agg="sum", calc_aggregation="mean")
+            resolve_aggregation("TP.A", "monthly", "annual", inline_agg="sum", calc_aggregation={"TP.A": "mean"})
 
         # Daily/weekly sums and FX sums are rejected
         with self.assertRaisesRegex(ValueError, "daily/weekly sums are unsupported"):

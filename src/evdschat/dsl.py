@@ -421,11 +421,17 @@ def resolve_aggregation(
     inline_agg: str | None = None,
     calc_aggregation: str | Mapping[str, str] | None = None,
 ) -> str:
-    """Resolve and validate the aggregation rule for one input series without silent guessing."""
-    calc_agg: str | None
+    """Resolve and validate the aggregation rule for one input series without silent guessing.
+
+    - A string `calc_aggregation` acts as the default rule for any downsampled series that does
+      not specify an inline `series(..., agg=...)`, and is ignored for series already at `target`.
+    - A mapping `calc_aggregation` specifies explicit per-series rules and conflicts with a
+      different inline `agg=` on the same code.
+    """
+    is_mapping = isinstance(calc_aggregation, Mapping)
     if calc_aggregation is None:
-        calc_agg = None
-    elif isinstance(calc_aggregation, Mapping):
+        calc_agg: str | None = None
+    elif is_mapping:
         calc_agg = calc_aggregation.get(code)
     elif isinstance(calc_aggregation, str):
         calc_agg = calc_aggregation
@@ -434,19 +440,20 @@ def resolve_aggregation(
 
     if calc_agg is not None and calc_agg not in _ALL_AGGS:
         raise ValueError(f"Unsupported aggregation {calc_agg!r} for {code}; use 'last', 'mean', 'sum', or 'none'.")
-    if inline_agg is not None and calc_agg is not None and inline_agg != calc_agg:
+    if is_mapping and inline_agg is not None and calc_agg is not None and inline_agg != calc_agg:
         raise ValueError(
             f"{code}: conflicting aggregation rules (series(..., agg={inline_agg!r}) vs aggregation={calc_agg!r})."
         )
-    explicit = inline_agg if inline_agg is not None else calc_agg
 
     if native == target:
-        if explicit is not None and explicit != "none":
+        per_series = inline_agg if inline_agg is not None else (calc_agg if is_mapping else None)
+        if per_series is not None and per_series != "none":
             raise ValueError(
                 f"{code}: already {native} (matches target frequency); omit agg or use agg='none'."
             )
         return "none"
 
+    explicit = inline_agg if inline_agg is not None else calc_agg
     if explicit is None or explicit == "none":
         raise ValueError(
             f"{code}: downsampling from {native} to {target} requires an explicit aggregation "
