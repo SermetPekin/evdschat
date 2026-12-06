@@ -25,8 +25,10 @@ if TYPE_CHECKING:
 
 
 _CODE_RE = re.compile(r"[A-Za-z0-9_.-]{1,128}")
+_FX_QUOTE_RE = re.compile(r"TP\.DK\.(USD|EUR|GBP)\.[AS]\.YTL")
 _SA_METHODS = {"tramoseats", "x13"}
-_VALID_AGGREGATIONS = {"last", "mean", "sum"}
+_DOWNSAMPLE_AGGS = {"last", "mean", "sum"}
+_ALL_AGGS = {"none", "last", "mean", "sum"}
 _VALID_FREQUENCIES = {"native", "monthly", "quarterly", "annual"}
 
 
@@ -122,11 +124,15 @@ class Expr:
         return Expr(f"+{_wrap(self, 3)}", _prec=3)
 
 
-def series(code: str) -> Expr:
-    """Reference an EVDS series code in a formula expression."""
+def series(code: str, *, agg: str | None = None) -> Expr:
+    """Reference an EVDS series code, with optional downsampling rule (`last`, `mean`, `sum`, `none`)."""
     if not isinstance(code, str) or not _CODE_RE.fullmatch(code):
         raise ValueError(f"Invalid EVDS series code: {code!r}")
-    return Expr(f'series("{code}")')
+    if agg is None:
+        return Expr(f'series("{code}")')
+    if not isinstance(agg, str) or agg not in _ALL_AGGS:
+        raise ValueError(f"Invalid agg {agg!r} for {code}; use 'last', 'mean', 'sum', or 'none'.")
+    return Expr(f'series("{code}", agg="{agg}")')
 
 
 def _check_periods(name: str, n: int, low: int, high: int) -> int:
@@ -208,44 +214,81 @@ def _substitute_names(node: ast.AST, env: dict[str, ast.expr]) -> ast.expr:
     return transformed  # type: ignore[return-value]
 
 
+def _extract_and_strip_series_options(
+    node: ast.expr,
+    inline_aggs: dict[str, str],
+) -> tuple[ast.expr, list[str]]:
+    """Collect `series("CODE", agg=...)` options and strip `agg` to canonical `series("CODE")`."""
+    codes: list[str] = []
+    seen: set[str] = set()
+    cloned = copy.deepcopy(node)
+    for item in ast.walk(cloned):
+        if isinstance(item, ast.Call) and isinstance(item.func, ast.Name) and item.func.id == "series":
+            if (
+                len(item.args) != 1
+                or not isinstance(item.args[0], ast.Constant)
+                or not isinstance(item.args[0].value, str)
+            ):
+                raise ValueError('series takes one quoted code, e.g. series("SERIES_CODE").')
+            code = item.args[0].value
+            if not _CODE_RE.fullmatch(code):
+                raise ValueError(f"Invalid EVDS series code: {code!r}")
+            for kw in item.keywords:
+                if kw.arg != "agg":
+                    raise ValueError(
+                        f"Unsupported keyword argument {kw.arg!r} in series({code!r}). Only `agg` is supported."
+                    )
+                if not isinstance(kw.value, ast.Constant) or not isinstance(kw.value.value, str):
+                    raise ValueError(f"series({code!r}) agg must be a quoted string ('last', 'mean', 'sum', or 'none').")
+                agg_value = kw.value.value
+                if agg_value not in _ALL_AGGS:
+                    raise ValueError(
+                        f"Invalid agg {agg_value!r} for {code}; use 'last', 'mean', 'sum', or 'none'."
+                    )
+                previous = inline_aggs.get(code)
+                if previous is not None and previous != agg_value:
+                    raise ValueError(
+                        f"{code}: conflicting agg rules ({previous!r} vs {agg_value!r}) in the same calculation."
+                    )
+                inline_aggs[code] = agg_value
+            item.keywords = []
+            if code not in seen:
+                seen.add(code)
+                codes.append(code)
+    return cloned, codes
+
+
 def extract_series_codes(formula: str) -> list[str]:
     """Return unique EVDS series codes referenced in a formula string, in appearance order."""
     try:
         tree = ast.parse(formula, mode="eval")
     except SyntaxError as exc:
         raise ValueError(f"Invalid formula syntax: {formula!r}") from exc
-    codes: list[str] = []
-    seen: set[str] = set()
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "series"
-            and len(node.args) == 1
-            and isinstance(node.args[0], ast.Constant)
-            and isinstance(node.args[0].value, str)
-        ):
-            code = node.args[0].value
-            if not _CODE_RE.fullmatch(code):
-                raise ValueError(f"Invalid EVDS series code: {code!r}")
-            if code not in seen:
-                seen.add(code)
-                codes.append(code)
+    _, codes = _extract_and_strip_series_options(tree.body, {})
     return codes
 
 
-def parse_formulas(
+def parse_dsl(
     spec: str | Expr | Mapping[str, str | Expr],
     *,
     default_name: str = "value",
-) -> dict[str, str]:
-    """Parse a formula expression, multiline assignment block, or mapping into `{name: formula}`.
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Parse a formula, multiline block, or mapping into `(canonical_formulas, inline_aggs)`.
 
     Multiline blocks support `#` comments, blank lines, and reusing earlier variables.
     Variables starting with `_` act as private helpers and are omitted from output columns.
+    Optional `agg="..."` inside `series("CODE", agg="...")` is extracted into `inline_aggs`
+    and stripped from the returned canonical formula strings.
     """
+    inline_aggs: dict[str, str] = {}
+
     if isinstance(spec, Expr):
-        return {default_name: spec.formula}
+        try:
+            tree = ast.parse(spec.formula, mode="eval")
+        except SyntaxError as exc:
+            raise ValueError(f"Invalid formula syntax: {exc.msg}") from exc
+        stripped, _ = _extract_and_strip_series_options(tree.body, inline_aggs)
+        return {default_name: ast.unparse(stripped)}, inline_aggs
 
     if isinstance(spec, Mapping):
         if not spec:
@@ -260,8 +303,13 @@ def parse_formulas(
             formula_str = item.formula if isinstance(item, Expr) else item
             if not isinstance(formula_str, str) or not formula_str.strip():
                 raise ValueError(f"Formula for {clean!r} must be a non-empty string or Expr.")
-            parsed[clean] = formula_str.strip()
-        return parsed
+            try:
+                tree = ast.parse(formula_str.strip(), mode="eval")
+            except SyntaxError as exc:
+                raise ValueError(f"Invalid formula syntax for {clean!r}: {exc.msg}") from exc
+            stripped, _ = _extract_and_strip_series_options(tree.body, inline_aggs)
+            parsed[clean] = ast.unparse(stripped)
+        return parsed, inline_aggs
 
     if not isinstance(spec, str) or not spec.strip():
         raise ValueError("Provide a non-empty formula string, Expr, or mapping.")
@@ -277,7 +325,8 @@ def parse_formulas(
 
     if len(module.body) == 1 and isinstance(module.body[0], ast.Expr):
         expanded = _substitute_names(module.body[0].value, {})
-        return {default_name: ast.unparse(expanded)}
+        stripped, _ = _extract_and_strip_series_options(expanded, inline_aggs)
+        return {default_name: ast.unparse(stripped)}, inline_aggs
 
     env: dict[str, ast.expr] = {}
     outputs: dict[str, str] = {}
@@ -294,11 +343,22 @@ def parse_formulas(
         expanded = _substitute_names(stmt.value, env)
         env[target] = expanded
         if not target.startswith("_"):
-            outputs[target] = ast.unparse(expanded)
+            stripped, _ = _extract_and_strip_series_options(expanded, inline_aggs)
+            outputs[target] = ast.unparse(stripped)
 
     if not outputs:
         raise ValueError("Formula block defines only private (`_`-prefixed) helpers and no output series.")
-    return outputs
+    return outputs, inline_aggs
+
+
+def parse_formulas(
+    spec: str | Expr | Mapping[str, str | Expr],
+    *,
+    default_name: str = "value",
+) -> dict[str, str]:
+    """Parse a formula expression, multiline assignment block, or mapping into `{name: canonical_formula}`."""
+    formulas, _ = parse_dsl(spec, default_name=default_name)
+    return formulas
 
 
 @dataclass
@@ -310,6 +370,7 @@ class CalcResult:
     series: dict[str, pd.Series]
     formulas: dict[str, str]
     frequency: str | None
+    aggregations: dict[str, str]
     warnings: list[str]
     aligned: pd.DataFrame
     raw: dict[str, pd.DataFrame]
@@ -351,15 +412,52 @@ def _metadata_unit(metadata: Mapping[str, str]) -> str:
     return ""
 
 
-def _resolve_aggregation(code: str, native: str, target: str, aggregation: str | Mapping[str, str]) -> str:
+def resolve_aggregation(
+    code: str,
+    native: str,
+    target: str,
+    *,
+    inline_agg: str | None = None,
+    calc_aggregation: str | Mapping[str, str] | None = None,
+) -> str:
+    """Resolve and validate the aggregation rule for one input series without silent guessing."""
+    calc_agg: str | None
+    if calc_aggregation is None:
+        calc_agg = None
+    elif isinstance(calc_aggregation, Mapping):
+        calc_agg = calc_aggregation.get(code)
+    elif isinstance(calc_aggregation, str):
+        calc_agg = calc_aggregation
+    else:
+        raise TypeError("aggregation must be None, a string ('last', 'mean', 'sum', 'none'), or a {code: rule} mapping.")
+
+    if calc_agg is not None and calc_agg not in _ALL_AGGS:
+        raise ValueError(f"Unsupported aggregation {calc_agg!r} for {code}; use 'last', 'mean', 'sum', or 'none'.")
+    if inline_agg is not None and calc_agg is not None and inline_agg != calc_agg:
+        raise ValueError(
+            f"{code}: conflicting aggregation rules (series(..., agg={inline_agg!r}) vs aggregation={calc_agg!r})."
+        )
+    explicit = inline_agg if inline_agg is not None else calc_agg
+
     if native == target:
+        if explicit is not None and explicit != "none":
+            raise ValueError(
+                f"{code}: already {native} (matches target frequency); omit agg or use agg='none'."
+            )
         return "none"
-    chosen = aggregation.get(code, "last") if isinstance(aggregation, Mapping) else aggregation
-    if chosen not in _VALID_AGGREGATIONS:
-        raise ValueError(f"Unsupported aggregation {chosen!r} for {code}; use 'last', 'mean', or 'sum'.")
-    if chosen == "sum" and native in {"daily", "weekly"}:
+
+    if explicit is None or explicit == "none":
+        raise ValueError(
+            f"{code}: downsampling from {native} to {target} requires an explicit aggregation "
+            f"('last', 'mean', or 'sum'). Specify series(\"{code}\", agg=\"...\") or calc(..., aggregation=\"...\")."
+        )
+    if explicit not in _DOWNSAMPLE_AGGS:
+        raise ValueError(f"Unsupported aggregation {explicit!r} for {code}; use 'last', 'mean', or 'sum'.")
+    if explicit == "sum" and native in {"daily", "weekly"}:
         raise ValueError(f"{code}: daily/weekly sums are unsupported; use 'last' or 'mean'.")
-    return chosen
+    if explicit == "sum" and _FX_QUOTE_RE.fullmatch(code):
+        raise ValueError(f"{code}: exchange-rate levels must not be summed.")
+    return explicit
 
 
 def calc(
@@ -368,7 +466,7 @@ def calc(
     start: str | date = date(2010, 1, 1),
     end: str | date | None = None,
     frequency: str | None = None,
-    aggregation: str | Mapping[str, str] = "last",
+    aggregation: str | Mapping[str, str] | None = None,
     scale_units: bool = True,
     data: pd.DataFrame | None = None,
     name: str | None = None,
@@ -378,6 +476,10 @@ def calc(
     When `data` is omitted, downloads only the referenced EVDS series via `evdspy`
     (with metadata lookup, automatic lookback for `lag`/`pct_change`/`rolling_*`/`sa`,
     calendar alignment, and optional canonical unit scaling) — no AI key required.
+
+    Downsampling (when an input's native frequency is finer than the target frequency)
+    requires an explicit aggregation rule via `series("CODE", agg="last"|"mean"|"sum")`
+    or `calc(..., aggregation=...)`; same-frequency inputs need no `agg`.
     """
     import pandas as pd
 
@@ -404,7 +506,7 @@ def calc(
     if frequency is not None and frequency not in _VALID_FREQUENCIES:
         raise ValueError("frequency must be 'native', 'monthly', 'quarterly', or 'annual'.")
 
-    formulas = parse_formulas(formula, default_name=name or "value")
+    formulas, inline_aggs = parse_dsl(formula, default_name=name or "value")
     codes: list[str] = []
     seen_codes: set[str] = set()
     for expr_str in formulas.values():
@@ -418,6 +520,10 @@ def calc(
         raise ValueError("Formula must reference at least one series(\"CODE\").")
 
     if data is not None:
+        if any(agg != "none" for agg in inline_aggs.values()) or (
+            isinstance(aggregation, str) and aggregation != "none"
+        ) or (isinstance(aggregation, Mapping) and any(v != "none" for v in aggregation.values())):
+            raise ValueError("Offline `data=` mode does not resample; omit agg/aggregation or fetch from EVDS.")
         frame_in = data.copy()
         if "period" not in frame_in.columns:
             if "Tarih" in frame_in.columns:
@@ -445,6 +551,7 @@ def calc(
             series=evaluated,
             formulas=formulas,
             frequency=eval_freq,
+            aggregations={code: "none" for code in codes},
             warnings=warnings,
             aligned=frame_in,
             raw={},
@@ -460,8 +567,13 @@ def calc(
     if start_date > end_date:
         raise ValueError("Start date must not be after end date.")
 
+    if isinstance(aggregation, Mapping):
+        unknown_agg_codes = [code for code in aggregation if code not in seen_codes]
+        if unknown_agg_codes:
+            raise ValueError(f"aggregation references series not in formula: {', '.join(unknown_agg_codes)}")
+
     paths.load_env()
-    warnings: list[str] = []
+    warnings = []
     metadata_map: dict[str, dict[str, str]] = {}
     native_freqs: dict[str, str] = {}
     raw_units: dict[str, str] = {}
@@ -516,9 +628,13 @@ def calc(
 
     inputs: list[SeriesInput] = []
     resolved_units: dict[str, str] = {}
+    resolved_aggs: dict[str, str] = {}
     for code in codes:
         native = native_freqs[code]
-        agg = _resolve_aggregation(code, native, target, aggregation)
+        agg = resolve_aggregation(
+            code, native, target, inline_agg=inline_aggs.get(code), calc_aggregation=aggregation,
+        )
+        resolved_aggs[code] = agg
         freq_str = metadata_map[code]["FREQUENCY.STR"]
         raw_unit = raw_units[code]
         if scale_units and raw_unit:
@@ -591,6 +707,7 @@ def calc(
         series=evaluated,
         formulas=formulas,
         frequency=target,
+        aggregations=resolved_aggs,
         warnings=warnings,
         aligned=aligned_df,
         raw=raw_frames,

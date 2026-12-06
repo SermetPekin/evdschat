@@ -17,7 +17,7 @@ from evdschat import (
     series,
     trend,
 )
-from evdschat.dsl import extract_series_codes, parse_formulas
+from evdschat.dsl import extract_series_codes, parse_dsl, parse_formulas, resolve_aggregation
 
 try:
     import pandas as pd
@@ -33,6 +33,7 @@ class ExprAndParserTests(unittest.TestCase):
         self.assertEqual(str((a + b) * 2), '(series("TP.A") + series("TP.B")) * 2')
         self.assertEqual(str(a - (b - c)), 'series("TP.A") - (series("TP.B") - series("TP.C"))')
         self.assertEqual(str(-(a + b)), '-(series("TP.A") + series("TP.B"))')
+        self.assertEqual(str(series("TP.A", agg="sum")), 'series("TP.A", agg="sum")')
         self.assertEqual(str(lag(a, 12)), 'lag(series("TP.A"), 12)')
         self.assertEqual(str(pct_change(a, 12)), 'pct_change(series("TP.A"), 12)')
         self.assertEqual(str(rolling_mean(a, 3)), 'rolling_mean(series("TP.A"), 3)')
@@ -51,6 +52,8 @@ class ExprAndParserTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             series("bad code!")
         with self.assertRaises(ValueError):
+            series("TP.A", agg="median")
+        with self.assertRaises(ValueError):
             lag(series("TP.A"), 0)
         with self.assertRaises(ValueError):
             rolling_sum(series("TP.A"), 1)
@@ -61,8 +64,73 @@ class ExprAndParserTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             series("TP.A") + float("inf")
 
+    def test_parse_dsl_extracts_inline_agg_and_strips_to_canonical_formula(self):
+        # Single Expr with inline agg
+        formulas, aggs = parse_dsl(pct_change(series("TP.FLOW", agg="sum"), 1))
+        self.assertEqual(formulas, {"value": "pct_change(series('TP.FLOW'), 1)"})
+        self.assertEqual(aggs, {"TP.FLOW": "sum"})
+
+        # Multiline block with private helpers and per-series agg
+        formulas, aggs = parse_dsl(
+            """
+            _flow = series("TP.FLOW", agg="sum")
+            _rate = series("TP.RATE", agg="mean")
+            total = _flow
+            avg_r = _rate
+            """
+        )
+        self.assertEqual(formulas, {"total": "series('TP.FLOW')", "avg_r": "series('TP.RATE')"})
+        self.assertEqual(aggs, {"TP.FLOW": "sum", "TP.RATE": "mean"})
+
+        # Mapping with mixed Expr and string agg
+        formulas, aggs = parse_dsl({
+            "Flow": series("TP.FLOW", agg="sum"),
+            "Rate": 'series("TP.RATE", agg="mean")',
+        })
+        self.assertEqual(formulas, {"Flow": "series('TP.FLOW')", "Rate": "series('TP.RATE')"})
+        self.assertEqual(aggs, {"TP.FLOW": "sum", "TP.RATE": "mean"})
+
+        # Conflicting agg for same code raises
+        with self.assertRaisesRegex(ValueError, "conflicting agg"):
+            parse_dsl(
+                """
+                a = series("TP.FLOW", agg="sum")
+                b = series("TP.FLOW", agg="mean")
+                """
+            )
+        # Unknown keyword inside series() raises
+        with self.assertRaisesRegex(ValueError, "Only `agg` is supported"):
+            parse_dsl('series("TP.FLOW", freq="annual")')
+
+    def test_resolve_aggregation_requires_explicit_rule_on_downsampling(self):
+        # Same frequency: defaults to "none" and rejects downsampling agg
+        self.assertEqual(resolve_aggregation("TP.A", "monthly", "monthly"), "none")
+        self.assertEqual(resolve_aggregation("TP.A", "monthly", "monthly", inline_agg="none"), "none")
+        with self.assertRaisesRegex(ValueError, "already monthly"):
+            resolve_aggregation("TP.A", "monthly", "monthly", inline_agg="sum")
+
+        # Downsampling: missing agg raises explicit guidance (no silent "last"!)
+        with self.assertRaisesRegex(ValueError, "requires an explicit aggregation"):
+            resolve_aggregation("TP.A", "monthly", "annual")
+        with self.assertRaisesRegex(ValueError, "requires an explicit aggregation"):
+            resolve_aggregation("TP.A", "monthly", "annual", inline_agg="none")
+
+        # Explicit inline or calc-level aggregation succeeds
+        self.assertEqual(resolve_aggregation("TP.A", "monthly", "annual", inline_agg="sum"), "sum")
+        self.assertEqual(resolve_aggregation("TP.A", "monthly", "annual", calc_aggregation="mean"), "mean")
+        self.assertEqual(resolve_aggregation("TP.A", "monthly", "annual", calc_aggregation={"TP.A": "last"}), "last")
+
+        # Conflicting inline vs calc-level raises
+        with self.assertRaisesRegex(ValueError, "conflicting aggregation"):
+            resolve_aggregation("TP.A", "monthly", "annual", inline_agg="sum", calc_aggregation="mean")
+
+        # Daily/weekly sums and FX sums are rejected
+        with self.assertRaisesRegex(ValueError, "daily/weekly sums are unsupported"):
+            resolve_aggregation("TP.D", "daily", "monthly", inline_agg="sum")
+        with self.assertRaisesRegex(ValueError, "exchange-rate levels must not be summed"):
+            resolve_aggregation("TP.DK.USD.A.YTL", "monthly", "annual", inline_agg="sum")
+
     def test_parse_formulas_supports_single_multiline_block_and_mapping(self):
-        # Single expression with comments and line breaks
         single = parse_formulas(
             """
             # YoY percentage change
@@ -74,7 +142,6 @@ class ExprAndParserTests(unittest.TestCase):
         )
         self.assertEqual(single, {"value": "pct_change(series('TP.CPI'), 12)"})
 
-        # Multiline block with private `_` helper and variable reuse
         block = parse_formulas(
             """
             # Private base series
@@ -88,13 +155,12 @@ class ExprAndParserTests(unittest.TestCase):
         self.assertIn("TP.CPI", block["yoy"])
         self.assertEqual(extract_series_codes(block["spread"]), ["TP.CPI"])
 
-        # Mapping of Expr and strings
         mapped = parse_formulas({
             "Inflation": pct_change(series("TP.CPI"), 12),
             "Level": 'series("TP.CPI")',
         })
-        self.assertEqual(mapped["Inflation"], 'pct_change(series("TP.CPI"), 12)')
-        self.assertEqual(mapped["Level"], 'series("TP.CPI")')
+        self.assertEqual(mapped["Inflation"], "pct_change(series('TP.CPI'), 12)")
+        self.assertEqual(mapped["Level"], "series('TP.CPI')")
 
     def test_parse_formulas_rejects_arbitrary_python_and_invalid_blocks(self):
         for bad in (
@@ -126,6 +192,7 @@ class CalcAndAskTests(unittest.TestCase):
         res = calc(pct_change(series("TP.CPI"), 12), data=df, frequency="monthly", name="yoy")
         self.assertAlmostEqual(res.values.loc[pd.Timestamp("2024-01-01")], 60.0)
         self.assertIn("yoy", res.df.columns)
+        self.assertEqual(res.aggregations, {"TP.CPI": "none"})
 
         block_res = calc(
             """
@@ -139,7 +206,10 @@ class CalcAndAskTests(unittest.TestCase):
         self.assertEqual(list(block_res.df.columns), ["yoy", "mom"])
         self.assertAlmostEqual(block_res["yoy"].loc[pd.Timestamp("2024-01-01")], 60.0)
 
-    def test_calc_fetches_metadata_applies_lookback_and_scales_units(self):
+        with self.assertRaisesRegex(ValueError, "Offline `data=` mode does not resample"):
+            calc(series("TP.CPI", agg="mean"), data=df, frequency="annual")
+
+    def test_calc_fetches_metadata_applies_lookback_and_enforces_explicit_agg(self):
         months = pd.date_range("2022-01-01", "2024-12-01", freq="MS")
         evds_df = pd.DataFrame({
             "Tarih": months.strftime("%Y-%m"),
@@ -160,13 +230,22 @@ class CalcAndAskTests(unittest.TestCase):
                 start="2023-01-01",
                 end="2024-12-31",
             )
-        fetch_meta.assert_called_once_with("TP.CPI")
+            # Downsampling without explicit agg fails instead of silently guessing "last"
+            with self.assertRaisesRegex(ValueError, "requires an explicit aggregation"):
+                calc(series("TP.CPI"), start="2023-01-01", end="2024-12-31", frequency="annual")
+            # With explicit inline agg="mean", annual downsampling succeeds
+            annual = calc(series("TP.CPI", agg="mean"), start="2023-01-01", end="2024-12-31", frequency="annual")
+        fetch_meta.assert_called()
         # 12-month lookback fetches starting from 2022-01-01, output clipped to 2023-01-01..2024-12-01
-        self.assertEqual(fetch_data.call_args.args[0], date(2022, 1, 1))
-        self.assertEqual(fetch_data.call_args.args[1], date(2024, 12, 31))
+        self.assertEqual(fetch_data.call_args_list[0].args[0], date(2022, 1, 1))
+        self.assertEqual(fetch_data.call_args_list[0].args[1], date(2024, 12, 31))
         self.assertEqual(len(res.values), 24)
         self.assertEqual(res.frequency, "monthly")
+        self.assertEqual(res.aggregations, {"TP.CPI": "none"})
         self.assertEqual(res.units["TP.CPI"], "index")
+        self.assertEqual(annual.frequency, "annual")
+        self.assertEqual(annual.aggregations, {"TP.CPI": "mean"})
+        self.assertEqual(len(annual.values), 2)
 
     def test_ask_delegates_to_workflow(self):
         sentinel = object()

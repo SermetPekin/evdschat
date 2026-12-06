@@ -458,6 +458,20 @@ res = calc({"France SA MoM": fr_sa_mom, "Auto 3M Avg": auto_3m}, start="2020-01-
 
 All formula helpers are exported at the top level: `series`, `lag`, `pct_change`, `rolling_mean`, `rolling_sum`, `rebase`, `real`, `sa`, and `trend`. Pass `data=df` to `calc(...)` to evaluate against a local DataFrame offline.
 
+**Frequency & per-series aggregation (`agg=`):** When all inputs share the same native frequency, no `frequency` or `agg` parameter is needed. When downsampling to a coarser target (e.g. monthly → annual), specify `agg="sum"`, `"mean"`, or `"last"` explicitly per series (or via `calc(..., aggregation=...)`) — `calc(...)` never silently guesses stock vs. flow aggregation:
+
+```python
+res = evdschat.calc(
+    """
+    annual_tourists = series("TP.TURIZMYZSY.GK378331476", agg="sum")  # flow -> sum
+    annual_kko      = series("TP.KKO2.IS.TOP", agg="mean")            # rate -> mean
+    """,
+    frequency="annual",
+    start="2020-01-01",
+    end="2025-12-31",
+)
+```
+
 **Natural-language research from Python** (requires AI key + TCMB MCP login):
 
 ```python

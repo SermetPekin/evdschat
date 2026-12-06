@@ -70,9 +70,10 @@ Package `src/evdschat/`:
   `engine_tools.describe_alignment` rules, the editor caption in `indicator_ui.py`, and README.
 - `calculation.py` — unit normalization/currency/count/physical dimensions, frequency alignment, `calculate_indicator`;
   writes staged run dirs under `data/indicator_runs/<uuid>/`.
-- `dsl.py` (re-exported in `__init__.py`) — public Python API: lazy `Expr` builders (`series`, `lag`,
-  `pct_change`, `rolling_mean`, `rolling_sum`, `rebase`, `real`, `sa`, `trend`), AST multi-line block parser
-  (`parse_formulas`), zero-AI local `calc(...)`, and AI-assisted `ask(...)`.
+- `dsl.py` (re-exported in `__init__.py`) — public Python API: lazy `Expr` builders (`series` with optional
+  `agg="last"|"mean"|"sum"|"none"`, `lag`, `pct_change`, `rolling_mean`, `rolling_sum`, `rebase`, `real`,
+  `sa`, `trend`), AST multi-line block parser (`parse_dsl`/`parse_formulas`), zero-AI local `calc(...)`
+  (explicit aggregation required on downsampling, never silent `"last"`), and AI-assisted `ask(...)`.
 - `turkish_calendar.py` / `seasonal.py` — Turkish working-day, national-holiday, and Ramazan/Kurban Bayramı
   moving-holiday regressors passed to JDemetra+ (`demetrapy`) TRAMO/SEATS & X13, with automatic JDK detection.
 - `stats.py` — deterministic, gap-aware macro momentum, YoY, SAAR, acceleration and historical rank stats.
