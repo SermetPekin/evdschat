@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" width="1200" height="540" role="img" aria-label="EVDSChat architecture showing TCMB MCP, AI providers, evdspy, demetrapy, and local AST engine">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arrowGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#647477"/>
+    </marker>
+    <style>
+      .ui-font { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+      .mono-font { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="540" rx="16" fill="#F8FAFA" stroke="#DCE4E5"/>
+
+  <!-- Left: User Interfaces -->
+  <rect x="30" y="42" width="224" height="456" rx="14" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="142" y="76" text-anchor="middle" class="ui-font" font-size="14" font-weight="700" fill="#132022">Interfaces</text>
+  <rect x="50" y="100" width="184" height="96" rx="12" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="142" y="130" text-anchor="middle" class="ui-font" font-size="14" font-weight="700" fill="#0F766E">Streamlit Dashboard</text>
+  <text x="142" y="152" text-anchor="middle" class="mono-font" font-size="11" fill="#47595C">evdschat app</text>
+  <text x="142" y="174" text-anchor="middle" class="ui-font" font-size="11" fill="#647477">Search · Monitor · Reports</text>
+
+  <rect x="50" y="216" width="184" height="114" rx="12" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <text x="142" y="246" text-anchor="middle" class="ui-font" font-size="14" font-weight="700" fill="#1D4ED8">Python Formula DSL</text>
+  <text x="142" y="268" text-anchor="middle" class="mono-font" font-size="11" fill="#47595C">evdschat.calc(...)</text>
+  <text x="142" y="288" text-anchor="middle" class="mono-font" font-size="11" fill="#47595C">evdschat.ask(...)</text>
+  <text x="142" y="310" text-anchor="middle" class="ui-font" font-size="11" fill="#647477">Zero-AI deterministic scripts</text>
+
+  <rect x="50" y="350" width="184" height="96" rx="12" fill="#F4F7F7" stroke="#DCE4E5"/>
+  <text x="142" y="380" text-anchor="middle" class="ui-font" font-size="14" font-weight="700" fill="#132022">CLI &amp; Automation</text>
+  <text x="142" y="402" text-anchor="middle" class="mono-font" font-size="11" fill="#47595C">update · refresh-saved</text>
+  <text x="142" y="424" text-anchor="middle" class="ui-font" font-size="11" fill="#647477">Cron · CSV exports</text>
+
+  <!-- Center-Top: Public Metadata & AI Planning Zone -->
+  <rect x="292" y="42" width="530" height="162" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-dasharray="6,4"/>
+  <text x="314" y="68" class="ui-font" font-size="11" font-weight="700" letter-spacing="0.8" fill="#647477">OPTIONAL AI RESEARCH LAYER · PUBLIC METADATA ONLY (NO OBSERVATIONS)</text>
+
+  <rect x="314" y="88" width="228" height="96" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="428" y="116" text-anchor="middle" class="ui-font" font-size="14" font-weight="700" fill="#132022">TCMB EVDS MCP</text>
+  <text x="428" y="138" text-anchor="middle" class="mono-font" font-size="11" fill="#47595C">OAuth 2.0 PKCE</text>
+  <text x="428" y="160" text-anchor="middle" class="ui-font" font-size="11" fill="#647477">categories → groups → series</text>
+
+  <rect x="572" y="88" width="228" height="96" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="686" y="116" text-anchor="middle" class="ui-font" font-size="14" font-weight="700" fill="#132022">AI Planner</text>
+  <text x="686" y="138" text-anchor="middle" class="ui-font" font-size="11" fill="#47595C">OpenAI · Gemini · Claude · Mistral</text>
+  <text x="686" y="160" text-anchor="middle" class="ui-font" font-size="11" fill="#647477">Plans formula + alignment only</text>
+
+  <line x1="542" y1="136" x2="570" y2="136" stroke="#647477" stroke-width="2" marker-end="url(#arrowGray)"/>
+
+  <!-- Center-Bottom: Local Calculation Engine (Privacy Boundary) -->
+  <rect x="292" y="232" width="530" height="266" rx="14" fill="#F0FDFA" stroke="#0F766E" stroke-width="2"/>
+  <text x="314" y="260" class="ui-font" font-size="11" font-weight="700" letter-spacing="0.8" fill="#0F766E">100% LOCAL EXECUTION · KEYS &amp; OBSERVATIONS NEVER LEAVE YOUR MACHINE</text>
+
+  <!-- evdspy box -->
+  <rect x="314" y="278" width="234" height="96" rx="12" fill="#FFFFFF" stroke="#14B8A6" stroke-width="1.5"/>
+  <text x="431" y="304" text-anchor="middle" class="mono-font" font-size="15" font-weight="700" fill="#0F766E">evdspy</text>
+  <text x="431" y="326" text-anchor="middle" class="ui-font" font-size="11" fill="#132022">CBRT EVDS Data &amp; Metadata</text>
+  <text x="431" y="346" text-anchor="middle" class="ui-font" font-size="11" fill="#647477">Pagination · Period-start dates</text>
+  <text x="431" y="362" text-anchor="middle" class="ui-font" font-size="11" fill="#647477">Server aggregation · Lazy key</text>
+
+  <!-- demetrapy box -->
+  <rect x="568" y="278" width="232" height="96" rx="12" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+  <text x="684" y="304" text-anchor="middle" class="mono-font" font-size="15" font-weight="700" fill="#1D4ED8">demetrapy</text>
+  <text x="684" y="326" text-anchor="middle" class="ui-font" font-size="11" fill="#132022">JDemetra+ Seasonal Adjustment</text>
+  <text x="684" y="346" text-anchor="middle" class="ui-font" font-size="11" fill="#647477">TRAMO/SEATS &amp; X-13</text>
+  <text x="684" y="362" text-anchor="middle" class="ui-font" font-size="11" fill="#647477">Turkish Bayram regressors</text>
+
+  <!-- AST Engine box -->
+  <rect x="314" y="392" width="486" height="86" rx="12" fill="#FFFFFF" stroke="#0F766E"/>
+  <text x="557" y="418" text-anchor="middle" class="ui-font" font-size="14" font-weight="700" fill="#132022">Restricted AST Formula &amp; Alignment Engine</text>
+  <text x="557" y="440" text-anchor="middle" class="mono-font" font-size="11" fill="#0F766E">series() · lag() · pct_change() · rolling_*() · rebase() · real() · sa() · trend()</text>
+  <text x="557" y="462" text-anchor="middle" class="ui-font" font-size="11" fill="#647477">Never uses eval · No upsampling or gap filling · Canonical unit scaling</text>
+
+  <!-- Right: Outputs & Persistence -->
+  <rect x="860" y="42" width="310" height="456" rx="14" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="1015" y="76" text-anchor="middle" class="ui-font" font-size="14" font-weight="700" fill="#132022">Verified Outputs</text>
+
+  <rect x="884" y="100" width="262" height="72" rx="10" fill="#F4F7F7"/>
+  <text x="902" y="126" class="ui-font" font-size="13" font-weight="700" fill="#132022">Interactive Charts &amp; Stats</text>
+  <text x="902" y="148" class="ui-font" font-size="11" fill="#647477">ECharts · YoY / SAAR / Rank · Raw vs SA</text>
+
+  <rect x="884" y="186" width="262" height="72" rx="10" fill="#F4F7F7"/>
+  <text x="902" y="212" class="ui-font" font-size="13" font-weight="700" fill="#132022">Reports &amp; Workbooks</text>
+  <text x="902" y="234" class="ui-font" font-size="11" fill="#647477">Printable HTML · Markdown · Excel · CSV/ZIP</text>
+
+  <rect x="884" y="272" width="262" height="72" rx="10" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="902" y="298" class="ui-font" font-size="13" font-weight="700" fill="#0F766E">Reproducible Code</text>
+  <text x="902" y="320" class="ui-font" font-size="11" fill="#47595C">Standalone .py script &amp; .ipynb notebook</text>
+
+  <rect x="884" y="358" width="262" height="72" rx="10" fill="#F4F7F7"/>
+  <text x="902" y="384" class="ui-font" font-size="13" font-weight="700" fill="#132022">Local SQLite &amp; Run Cache</text>
+  <text x="902" y="406" class="mono-font" font-size="11" fill="#647477">data/indicators.sqlite3 · indicator_runs/</text>
+
+  <!-- Connecting Arrows -->
+  <line x1="254" y1="146" x2="290" y2="146" stroke="#647477" stroke-width="2" marker-end="url(#arrowGray)"/>
+  <line x1="254" y1="274" x2="290" y2="326" stroke="#0F766E" stroke-width="2.2" marker-end="url(#arrow)"/>
+  <line x1="686" y1="184" x2="686" y2="230" stroke="#0F766E" stroke-width="2.2" marker-end="url(#arrow)"/>
+  <line x1="431" y1="374" x2="431" y2="390" stroke="#0F766E" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="684" y1="392" x2="684" y2="376" stroke="#0F766E" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="822" y1="365" x2="858" y2="365" stroke="#0F766E" stroke-width="2.2" marker-end="url(#arrow)"/>
+</svg>

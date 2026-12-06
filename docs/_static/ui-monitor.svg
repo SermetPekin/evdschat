@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-label="EVDSChat Macro Monitor, Compare Indicators and Saved Library">
+  <defs>
+    <style>
+      .ui-font { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+      .mono-font { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+    </style>
+  </defs>
+
+  <!-- Window Chrome -->
+  <rect x="0" y="0" width="1200" height="720" rx="14" fill="#F8FAFA"/>
+  <rect x="0" y="0" width="1200" height="44" rx="14" fill="#F1F5F5"/>
+  <rect x="0" y="30" width="1200" height="14" fill="#F1F5F5"/>
+  <line x1="0" y1="44" x2="1200" y2="44" stroke="#DCE4E5"/>
+  <circle cx="24" cy="22" r="6" fill="#F87171"/>
+  <circle cx="44" cy="22" r="6" fill="#FBBF24"/>
+  <circle cx="64" cy="22" r="6" fill="#34D399"/>
+  <text x="600" y="27" text-anchor="middle" class="mono-font" font-size="12" fill="#647477">EVDSChat · Macro Monitor &amp; Saved Indicators</text>
+
+  <!-- Section 1: Macro Monitor -->
+  <text x="48" y="88" class="ui-font" font-size="19" font-weight="700" fill="#132022">Macro monitor</text>
+  <rect x="192" y="70" width="76" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="230" y="85" text-anchor="middle" class="ui-font" font-size="11" font-weight="600" fill="#0F766E">3 pinned</text>
+
+  <!-- Pinned Card 1 -->
+  <rect x="48" y="106" width="356" height="202" rx="14" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="68" y="134" class="ui-font" font-size="14" font-weight="700" fill="#132022">Manufacturing KKO (SA)</text>
+  <text x="68" y="152" class="mono-font" font-size="11" fill="#647477">sa(series("TP.KKO2.IS.TOP"))</text>
+  <text x="68" y="190" class="ui-font" font-size="28" font-weight="700" fill="#132022">75.80</text>
+  <text x="156" y="190" class="ui-font" font-size="13" fill="#0F766E">+0.42 MoM</text>
+  <polyline points="68,274 102,262 138,256 174,264 210,248 246,252 282,258 318,246 382,238"
+            fill="none" stroke="#0F766E" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Pinned Card 2 -->
+  <rect x="422" y="106" width="356" height="202" rx="14" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="442" y="134" class="ui-font" font-size="14" font-weight="700" fill="#132022">Germany Tourist Arrivals (YoY)</text>
+  <text x="442" y="152" class="mono-font" font-size="11" fill="#647477">pct_change(series("TP.TURIZMYZSY..."), 12)</text>
+  <text x="442" y="190" class="ui-font" font-size="28" font-weight="700" fill="#132022">+8.4%</text>
+  <text x="536" y="190" class="ui-font" font-size="13" fill="#2563EB">Monthly · YoY</text>
+  <polyline points="442,278 478,240 514,252 550,224 586,238 622,262 658,244 694,230 756,226"
+            fill="none" stroke="#2563EB" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Pinned Card 3 -->
+  <rect x="796" y="106" width="356" height="202" rx="14" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="816" y="134" class="ui-font" font-size="14" font-weight="700" fill="#132022">Investment vs Consumer KKO Gap</text>
+  <text x="816" y="152" class="mono-font" font-size="11" fill="#647477">series("TP.KKO2.IS.INVE") - series("...CONS")</text>
+  <text x="816" y="190" class="ui-font" font-size="28" font-weight="700" fill="#132022">+2.10</text>
+  <text x="904" y="190" class="ui-font" font-size="13" fill="#D97706">points spread</text>
+  <polyline points="816,256 852,268 888,262 924,248 960,242 996,254 1032,246 1068,236 1130,232"
+            fill="none" stroke="#D97706" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Section 2: Compare Indicators Panel -->
+  <rect x="48" y="330" width="1104" height="224" rx="14" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="72" y="362" class="ui-font" font-size="16" font-weight="700" fill="#132022">Compare indicators</text>
+  <rect x="942" y="342" width="186" height="28" rx="8" fill="#F4F7F7"/>
+  <rect x="945" y="345" width="90" height="22" rx="6" fill="#0F766E"/>
+  <text x="990" y="360" text-anchor="middle" class="ui-font" font-size="12" font-weight="600" fill="#FFFFFF">Indexed (100)</text>
+  <text x="1082" y="360" text-anchor="middle" class="ui-font" font-size="12" fill="#47595C">Values</text>
+
+  <line x1="72" y1="382" x2="1128" y2="382" stroke="#EDF2F2"/>
+  <line x1="72" y1="432" x2="1128" y2="432" stroke="#EDF2F2"/>
+  <line x1="72" y1="482" x2="1128" y2="482" stroke="#EDF2F2" stroke-dasharray="4,4"/>
+  <text x="78" y="476" class="mono-font" font-size="10" fill="#8DA1A5">100</text>
+  <line x1="72" y1="528" x2="1128" y2="528" stroke="#DCE4E5"/>
+
+  <!-- Multi-line indexed curves -->
+  <polyline points="110,482 220,468 330,452 440,460 550,438 660,428 770,434 880,418 990,412 1110,404"
+            fill="none" stroke="#0F766E" stroke-width="2.8" stroke-linecap="round"/>
+  <polyline points="110,482 220,492 330,466 440,440 550,416 660,402 770,414 880,396 990,388 1110,378"
+            fill="none" stroke="#2563EB" stroke-width="2.8" stroke-linecap="round"/>
+  <polyline points="110,482 220,476 330,474 440,480 550,468 660,458 770,454 880,450 990,446 1110,442"
+            fill="none" stroke="#D97706" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- Section 3: Saved Indicators Library Strip -->
+  <text x="48" y="596" class="ui-font" font-size="18" font-weight="700" fill="#132022">Saved indicators</text>
+  <g class="ui-font" font-size="12" font-weight="600" fill="#47595C">
+    <rect x="852" y="576" width="104" height="28" rx="8" fill="#FFFFFF" stroke="#DCE4E5"/>
+    <text x="904" y="594" text-anchor="middle">↻ Refresh all</text>
+    <rect x="966" y="576" width="88" height="28" rx="8" fill="#FFFFFF" stroke="#DCE4E5"/>
+    <text x="1010" y="594" text-anchor="middle">↗ Export</text>
+    <rect x="1064" y="576" width="88" height="28" rx="8" fill="#FFFFFF" stroke="#DCE4E5"/>
+    <text x="1108" y="594" text-anchor="middle">↘ Import</text>
+  </g>
+  <rect x="48" y="614" width="1104" height="44" rx="10" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="72" y="641" class="ui-font" font-size="13" font-weight="600" fill="#132022">Manufacturing KKO (SA)</text>
+  <text x="420" y="641" class="mono-font" font-size="12" fill="#647477">Monthly · 75.80 points (Dec 2025)</text>
+  <text x="1126" y="641" text-anchor="end" class="ui-font" font-size="13" fill="#0F766E">Recalculate · ⋮</text>
+
+  <rect x="48" y="666" width="1104" height="40" rx="10" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="72" y="691" class="ui-font" font-size="13" font-weight="600" fill="#132022">Germany Tourist Arrivals (YoY)</text>
+  <text x="420" y="691" class="mono-font" font-size="12" fill="#647477">Monthly · +8.40% (Dec 2025)</text>
+  <text x="1126" y="691" text-anchor="end" class="ui-font" font-size="13" fill="#0F766E">Recalculate · ⋮</text>
+</svg>

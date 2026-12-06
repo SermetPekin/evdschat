@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 660" width="1200" height="660" role="img" aria-label="EVDSChat search-first dashboard home screen">
+  <defs>
+    <linearGradient id="frameBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFA"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-8%" y="-12%" width="116%" height="132%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0F766E" flood-opacity="0.10"/>
+    </filter>
+    <style>
+      .ui-font { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+      .mono-font { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+    </style>
+  </defs>
+
+  <!-- Browser Window Chrome -->
+  <rect x="0" y="0" width="1200" height="660" rx="14" fill="url(#frameBg)"/>
+  <rect x="0" y="0" width="1200" height="44" rx="14" fill="#F1F5F5"/>
+  <rect x="0" y="30" width="1200" height="14" fill="#F1F5F5"/>
+  <line x1="0" y1="44" x2="1200" y2="44" stroke="#DCE4E5" stroke-width="1"/>
+  <circle cx="24" cy="22" r="6" fill="#F87171"/>
+  <circle cx="44" cy="22" r="6" fill="#FBBF24"/>
+  <circle cx="64" cy="22" r="6" fill="#34D399"/>
+  <rect x="380" y="10" width="440" height="24" rx="12" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="600" y="26" text-anchor="middle" class="mono-font" font-size="12" fill="#647477">http://127.0.0.1:8501 · EVDSChat</text>
+
+  <!-- Hero Title -->
+  <text x="600" y="164" text-anchor="middle" class="ui-font" font-size="60" font-weight="700" letter-spacing="-2.5">
+    <tspan fill="#132022">EVDS</tspan><tspan fill="#0F766E">Chat</tspan>
+  </text>
+  <text x="600" y="200" text-anchor="middle" class="ui-font" font-size="18" fill="#647477">
+    Ask about the economy. Get the number, the chart and the sources.
+  </text>
+
+  <!-- Composer Card with Teal Focus Ring -->
+  <g filter="url(#cardShadow)">
+    <rect x="190" y="236" width="820" height="142" rx="20" fill="#FFFFFF" stroke="#14B8A6" stroke-width="2"/>
+    <rect x="187" y="233" width="826" height="148" rx="23" fill="none" stroke="#14B8A6" stroke-opacity="0.18" stroke-width="4"/>
+  </g>
+  <text x="220" y="276" class="ui-font" font-size="18" fill="#132022">
+    Seasonally adjust manufacturing capacity utilization with TRAMO/SEATS
+  </text>
+  <text x="220" y="302" class="ui-font" font-size="18" fill="#132022">
+    and overlay the raw unadjusted series
+  </text>
+  <!-- Blinking cursor line -->
+  <rect x="556" y="285" width="2" height="22" rx="1" fill="#0F766E"/>
+
+  <!-- Bottom bar of composer -->
+  <line x1="214" y1="324" x2="986" y2="324" stroke="#EDF2F2" stroke-width="1"/>
+  <text x="220" y="355" class="ui-font" font-size="13" fill="#647477">⌘ + Enter to search</text>
+  <rect x="868" y="334" width="118" height="34" rx="17" fill="#0F766E"/>
+  <text x="927" y="356" text-anchor="middle" class="ui-font" font-size="14" font-weight="600" fill="#FFFFFF">↑  Search</text>
+
+  <!-- Example Pills Row -->
+  <g class="ui-font" font-size="13" font-weight="500">
+    <rect x="148" y="406" width="132" height="32" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
+    <text x="214" y="427" text-anchor="middle" fill="#132022">Annual inflation</text>
+
+    <rect x="290" y="406" width="144" height="32" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
+    <text x="362" y="427" text-anchor="middle" fill="#132022">Policy rate vs CPI</text>
+
+    <rect x="444" y="406" width="174" height="32" rx="16" fill="#F0FDFA" stroke="#14B8A6"/>
+    <text x="531" y="427" text-anchor="middle" fill="#0F766E">Seasonally adjusted IP</text>
+
+    <rect x="628" y="406" width="148" height="32" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
+    <text x="702" y="427" text-anchor="middle" fill="#132022">USD/TRY &amp; EUR/TRY</text>
+
+    <rect x="786" y="406" width="160" height="32" rx="16" fill="#FFFFFF" stroke="#DCE4E5"/>
+    <text x="866" y="427" text-anchor="middle" fill="#132022">Current account / GDP</text>
+
+    <rect x="958" y="406" width="102" height="32" rx="10" fill="#F4F7F7" stroke="#DCE4E5"/>
+    <text x="1009" y="427" text-anchor="middle" fill="#47595C">2010 – 2026</text>
+  </g>
+
+  <!-- Collapsible Formula Editor Strip -->
+  <rect x="190" y="486" width="820" height="48" rx="12" fill="#FFFFFF" stroke="#DCE4E5"/>
+  <text x="216" y="515" class="ui-font" font-size="14" font-weight="600" fill="#132022">ƒx   Write your own formula</text>
+  <text x="976" y="515" text-anchor="end" class="ui-font" font-size="14" fill="#647477">▾</text>
+
+  <!-- Footer Status Bar -->
+  <line x1="190" y1="582" x2="1010" y2="582" stroke="#EDF2F2" stroke-width="1"/>
+  <text x="520" y="616" text-anchor="middle" class="ui-font" font-size="13" fill="#647477">
+    Data: CBRT EVDS (evdspy) · Discovery: TCMB MCP · Seasonal adj.: demetrapy · Calculations run locally
+  </text>
+  <rect x="862" y="598" width="148" height="28" rx="8" fill="#F0FDFA" stroke="#99F6E4"/>
+  <text x="936" y="617" text-anchor="middle" class="ui-font" font-size="12" font-weight="600" fill="#0F766E">✓ About &amp; connections</text>
+</svg>

@@ -1,0 +1,139 @@
+/* EVDSChat Read the Docs custom styling — mirrors app/.streamlit/config.toml */
+
+.sidebar-logo {
+  max-width: 56px;
+  border-radius: 12px;
+}
+
+.sidebar-brand-text {
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+/* Shiny Hero Banner */
+.evds-hero {
+  background: linear-gradient(135deg, #F0FDFA 0%, #FFFFFF 55%, #EFF6FF 100%);
+  border: 1px solid #CCFBF1;
+  border-radius: 18px;
+  padding: 2.2rem 2rem;
+  margin: 0 0 1.75rem 0;
+  box-shadow: 0 10px 30px rgba(15, 118, 110, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  body:not([data-theme="light"]) .evds-hero {
+    background: linear-gradient(135deg, #0D2424 0%, #101A1D 55%, #111D2C 100%);
+    border-color: #1F3B3B;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+}
+
+body[data-theme="dark"] .evds-hero {
+  background: linear-gradient(135deg, #0D2424 0%, #101A1D 55%, #111D2C 100%);
+  border-color: #1F3B3B;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.evds-hero-eyebrow {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #0F766E;
+  background: rgba(20, 184, 166, 0.14);
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  margin-bottom: 0.8rem;
+}
+
+body[data-theme="dark"] .evds-hero-eyebrow {
+  color: #5EEAD4;
+  background: rgba(94, 234, 212, 0.14);
+}
+
+.evds-hero h1 {
+  margin: 0 0 0.65rem 0 !important;
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  letter-spacing: -0.04em;
+  line-height: 1.12;
+}
+
+.evds-hero-accent {
+  color: #0F766E;
+}
+
+body[data-theme="dark"] .evds-hero-accent {
+  color: #2DD4BF;
+}
+
+.evds-hero p {
+  font-size: 1.05rem;
+  line-height: 1.6;
+  max-width: 68ch;
+  margin-bottom: 1.25rem;
+  color: var(--color-foreground-secondary);
+}
+
+.evds-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.evds-pill {
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-background-border);
+  background: var(--color-background-primary);
+  color: var(--color-foreground-primary);
+}
+
+/* Polished UI Screenshot Frames */
+.evds-shot {
+  border-radius: 14px;
+  border: 1px solid var(--color-background-border);
+  box-shadow: 0 12px 34px rgba(15, 23, 25, 0.09);
+  overflow: hidden;
+  margin: 1.25rem 0 1.6rem 0;
+  background: #FFFFFF;
+}
+
+.evds-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 !important;
+}
+
+.evds-shot-caption {
+  font-size: 0.86rem;
+  color: var(--color-foreground-muted);
+  text-align: center;
+  margin: -0.9rem 0 1.6rem 0;
+}
+
+/* Card hover lift for sphinx-design cards */
+.sd-card {
+  border-radius: 14px !important;
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.sd-card:hover {
+  transform: translateY(-2px);
+  border-color: #14B8A6 !important;
+  box-shadow: 0 10px 24px rgba(15, 118, 110, 0.12) !important;
+}
+
+/* Code blocks polish */
+div.highlight pre {
+  border-radius: 10px;
+}
+
+table.docutils {
+  border-radius: 10px;
+  overflow: hidden;
+}

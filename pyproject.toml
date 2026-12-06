@@ -33,6 +33,20 @@ dependencies = [
     "demetrapy>=0.3.13",
 ]
 
+[project.optional-dependencies]
+docs = [
+    "sphinx>=8,<9",
+    "furo>=2024.8.6",
+    "myst-parser>=4,<5",
+    "sphinx-copybutton>=0.5.2",
+    "sphinx-design>=0.6",
+]
+
+[project.urls]
+Documentation = "https://evdschat.readthedocs.io/"
+Repository = "https://github.com/SermetPekin/evdschat"
+Issues = "https://github.com/SermetPekin/evdschat/issues"
+
 [project.scripts]
 evdschat = "evdschat.cli:main"
 evdschat-mcp-login = "evdschat.evds_mcp:login"
