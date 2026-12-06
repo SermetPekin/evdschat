@@ -59,7 +59,7 @@ Series discovery connects locally to TCMB's official [EVDS MCP service](https://
 
 EVDSChat's calculation engine (`calculation.py` + `indicators.py`) enforces strict macroeconomic accounting rules:
 
-- **Canonical unit normalization**: Monetary prefixes (`bin TL` → `TRY`, `milyon ABD doları` → `USD`), counts (`Bin Kişi` → `person`), and physical units (`MWh` → `kWh`) are scaled locally before formulas run, and currency/unit dimensions are checked across arithmetic (`+`/`-` incompatible currencies are rejected).
+- **Automatic unit scaling**: Scale prefixes (thousands, millions, billions — e.g. `bin TL` × 1,000 → `TRY`, `milyon ABD doları` × 1,000,000 → `USD`, `Bin Kişi` × 1,000 → `person`) are converted to base units locally before formulas run, and incompatible currencies cannot be added or subtracted.
 - **No fabricated data**: Lower-frequency series are never upsampled, interpolated, or forward-filled.
 - **Complete calendar periods only**: Unfinished months, quarters, or years inside the requested range are excluded before completeness checks. Monthly/quarterly sums and means require every constituent period to be present and non-missing.
 - **Staged atomic writes**: Every calculation run under `data/indicator_runs/` is staged in a temporary directory and published only after full validation.
