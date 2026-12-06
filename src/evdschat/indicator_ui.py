@@ -323,6 +323,15 @@ def _result_card(
                 if approve is not None:
                     approve(ready)
                 if calculation is not None:
+                    st.button(
+                        "Open in playground",
+                        icon=":material/code:",
+                        type="tertiary",
+                        key=f"send-playground-{key}",
+                        on_click=_send_to_playground,
+                        args=(indicator,),
+                        help="Copy this formula into the free Formula Playground to tweak or combine with other EVDS tickers.",
+                    )
                     with st.popover("Download", icon=":material/download:"):
                         _downloads(calculation, key)
         with st.container(horizontal=True, gap="small"):
@@ -436,6 +445,15 @@ def _result_card(
                 if approve is not None:
                     approve(ready)
                 if calculation is not None:
+                    st.button(
+                        "Open in playground",
+                        icon=":material/code:",
+                        type="tertiary",
+                        key=f"send-playground-{key}",
+                        on_click=_send_to_playground,
+                        args=(indicator,),
+                        help="Copy this formula into the free Formula Playground to tweak or combine with other EVDS tickers.",
+                    )
                     with st.popover("Download", icon=":material/download:"):
                         _downloads(calculation, key)
         tabs = ["How it's calculated", "Stats", "Sources", "Checks", "Data"]
@@ -739,6 +757,17 @@ def _search_bar() -> tuple[date, date]:
                     st.button("2010+", key="preset-2010", type="tertiary", on_click=_set_date_preset, kwargs={"since_year": 2010})
                     st.button("2000+", key="preset-2000", type="tertiary", on_click=_set_date_preset, kwargs={"since_year": 2000})
                 st.caption("Only complete calendar periods inside this range are calculated.")
+            playground_active = bool(
+                st.session_state.get("playground_open") or st.session_state.get("playground-expander")
+            )
+            st.button(
+                "Hide playground" if playground_active else "Formula playground",
+                icon=":material/code:",
+                type="primary" if playground_active else "secondary",
+                key="toggle-playground-hero",
+                on_click=_toggle_playground,
+                help="Open the free EVDS formula box — write ticker formulas directly with zero AI calls.",
+            )
     return start, end
 
 
@@ -770,6 +799,8 @@ def render_indicator_panel(
 ) -> tuple[date, date]:
     """Google-style search: one box, one answer card, everything else one click away."""
     start, end = _search_bar()
+    if st.session_state.get("playground_open") or st.session_state.get("playground-expander"):
+        _formula_playground_panel(start, end)
     prompt = st.session_state.get("indicator_request", "")
     ask = st.session_state.pop("search_submitted", False)
     find = st.session_state.pop("find_submitted", False)
@@ -1463,6 +1494,59 @@ PLAYGROUND_FUNCTIONS: dict[str, tuple[str, str, str]] = {
 }
 
 
+def _toggle_playground() -> None:
+    is_open = bool(st.session_state.get("playground_open") or st.session_state.get("playground-expander"))
+    st.session_state["playground_open"] = not is_open
+    st.session_state.pop("playground-expander", None)
+
+
+def _close_playground() -> None:
+    st.session_state["playground_open"] = False
+    st.session_state.pop("playground-expander", None)
+
+
+def _safe_identifier(label: str, used: set[str]) -> str:
+    base = re.sub(r"[^a-zA-Z0-9_]+", "_", label.strip()).strip("_").lower() or "series_out"
+    if base[0].isdigit() or base == "period":
+        base = f"s_{base}"
+    candidate, n = base, 2
+    while candidate in used:
+        candidate, n = f"{base}_{n}", n + 1
+    used.add(candidate)
+    return candidate
+
+
+def _inject_agg(formula: str, aggs: dict[str, str]) -> str:
+    updated = formula
+    for code, agg in aggs.items():
+        if agg and agg != "none":
+            updated = updated.replace(f'series("{code}")', f'series("{code}", agg="{agg}")')
+            updated = updated.replace(f"series('{code}')", f'series("{code}", agg="{agg}")')
+    return updated
+
+
+def _send_to_playground(indicator: Indicator) -> None:
+    plan = indicator.plan
+    aggs = {item.code: item.aggregation for item in plan.inputs} if plan is not None else {}
+    outputs = output_series(indicator)
+    if len(outputs) > 1:
+        used: set[str] = set()
+        lines = [f"# {indicator.name}"]
+        for item in outputs:
+            ident = _safe_identifier(item.label, used)
+            lines.append(f"{ident} = {_inject_agg(item.formula, aggs)}")
+        code = "\n".join(lines)
+    else:
+        code = f"# {indicator.name}\n{_inject_agg(indicator.formula, aggs)}"
+    st.session_state["playground_code"] = code
+    freq = plan.frequency if plan is not None else None
+    st.session_state["playground_frequency"] = (
+        freq if freq in {"monthly", "quarterly", "annual", "native"} else "Auto (finest common)"
+    )
+    st.session_state["playground_open"] = True
+    st.session_state.pop("playground-expander", None)
+
+
 def _use_playground_example() -> None:
     choice = st.session_state.get("playground_example")
     if choice and choice in PLAYGROUND_EXAMPLES:
@@ -1504,18 +1588,28 @@ def _playground_excel(result: dsl.CalcResult) -> bytes:
 
 
 def _formula_playground(start: date, end: date) -> None:
+    if st.session_state.get("playground_open") or st.session_state.get("playground-expander"):
+        return
     expander = st.expander(
         "Formula playground · free EVDS box",
         icon=":material/code:",
         key="playground-expander",
         on_change="rerun",
     )
-    if not expander.open:
-        return
-    with expander:
+    if expander.open:
+        st.session_state["playground_open"] = True
+
+
+def _formula_playground_panel(start: date, end: date) -> None:
+    with st.container(border=True, key="playground-panel"):
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            st.subheader("Formula playground", icon=":material/code:", anchor=False, width="content")
+            st.badge("Zero AI · Free EVDS box", color="green")
+            st.space("stretch")
+            st.button("Close", icon=":material/close:", type="tertiary", key="playground-close", on_click=_close_playground)
         st.caption(
             'Write any EVDS ticker expression or multi-line `name = expr` block (`#` comments and `_` helpers supported) '
-            'to fetch data and plot immediately — **zero AI calls**, uses your selected date range '
+            'to fetch data and plot immediately — uses your selected date range '
             f'({start:%Y-%m-%d} → {end:%Y-%m-%d}).'
         )
         with st.container(horizontal=True, vertical_alignment="center", gap="small"):

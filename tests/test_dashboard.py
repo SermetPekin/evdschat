@@ -642,8 +642,7 @@ class DashboardTests(unittest.TestCase):
             "evdschat.evds.fetch_series", side_effect=lambda start, end, *, codes, **kw: frames[codes[0]]
         ):
             app = AppTest.from_file(str(DASHBOARD)).run()
-            app.session_state["playground-expander"] = True
-            app.run()
+            app.button(key="toggle-playground-hero").click().run()
             app.date_input[0].set_value(pd.Timestamp("2023-01-01").date())
             app.date_input[1].set_value(pd.Timestamp("2024-03-31").date())
             app.pills(key="playground_example").set_value("KKO spread").run()
