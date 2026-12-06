@@ -1414,6 +1414,55 @@ def _compare(saved_list: list[Indicator]) -> None:
         )
 
 
+PLAYGROUND_FUNCTIONS: dict[str, tuple[str, str, str]] = {
+    "series()": (
+        'series("CODE")',
+        'Fetch an EVDS series level; add `agg="sum"|"mean"|"last"` when downsampling.',
+        'x = series("TP.KKO2.IS.TOP")',
+    ),
+    "lag()": (
+        "lag(x, n)",
+        "Value `n` calendar periods earlier (`1..120`).",
+        'lag_12 = lag(series("TP.KKO2.IS.TOP"), 12)',
+    ),
+    "pct_change()": (
+        "pct_change(x, n)",
+        "Percentage change over `n` calendar periods (`1..120`): `100 * (x / lag(x, n) - 1)`.",
+        'yoy = pct_change(series("TP.TURIZMYZSY.GK378331476"), 12)',
+    ),
+    "rolling_mean()": (
+        "rolling_mean(x, n)",
+        "Trailing `n`-period calendar mean (`2..120`, complete windows only).",
+        'avg_3m = rolling_mean(series("TP.KKO2.IS.29"), 3)',
+    ),
+    "rolling_sum()": (
+        "rolling_sum(x, n)",
+        "Trailing `n`-period calendar sum (`2..120`, complete windows only).",
+        'sum_12m = rolling_sum(series("TP.TURIZMYZSY.GK378331476"), 12)',
+    ),
+    "rebase()": (
+        'rebase(x, "YYYY-MM-DD")',
+        "Index `x` so that the chosen base period equals `100`.",
+        'idx = rebase(series("TP.KKO2.IS.TOP"), "2020-01-01")',
+    ),
+    "real()": (
+        'real(x, cpi, "YYYY-MM-DD")',
+        "Deflate `x` into base-period prices using a price index `cpi`.",
+        'real_x = real(x, cpi, "2020-01-01")',
+    ),
+    "sa()": (
+        'sa(x) / sa(x, "x13")',
+        "Seasonally adjusted series via JDemetra+ (`demetrapy`, TRAMO/SEATS default or X-13).",
+        'kko_sa = sa(series("TP.KKO2.IS.TOP"))',
+    ),
+    "trend()": (
+        'trend(x) / trend(x, "x13")',
+        "Trend-cycle component via JDemetra+ (`demetrapy`, TRAMO/SEATS default or X-13).",
+        'kko_trend = trend(series("TP.KKO2.IS.TOP"))',
+    ),
+}
+
+
 def _use_playground_example() -> None:
     choice = st.session_state.get("playground_example")
     if choice and choice in PLAYGROUND_EXAMPLES:
@@ -1421,6 +1470,15 @@ def _use_playground_example() -> None:
         st.session_state["playground_code"] = snippet
         st.session_state["playground_frequency"] = freq
         st.session_state["playground_example"] = None
+
+
+def _insert_playground_function() -> None:
+    choice = st.session_state.get("playground_insert_fn")
+    if choice and choice in PLAYGROUND_FUNCTIONS:
+        template = PLAYGROUND_FUNCTIONS[choice][2]
+        current = st.session_state.get("playground_code", "").rstrip()
+        st.session_state["playground_code"] = f"{current}\n{template}" if current else template
+        st.session_state["playground_insert_fn"] = None
 
 
 def _playground_excel(result: dsl.CalcResult) -> bytes:
@@ -1460,11 +1518,40 @@ def _formula_playground(start: date, end: date) -> None:
             'to fetch data and plot immediately — **zero AI calls**, uses your selected date range '
             f'({start:%Y-%m-%d} → {end:%Y-%m-%d}).'
         )
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            st.pills(
+                "Starter snippets",
+                list(PLAYGROUND_EXAMPLES),
+                key="playground_example",
+                on_change=_use_playground_example,
+                label_visibility="collapsed",
+            )
+            st.space("stretch")
+            with st.popover("Functions & syntax", icon=":material/menu_book:"):
+                st.markdown("**Available functions** — click any function chip below the snippets to insert a template.")
+                st.dataframe(
+                    pd.DataFrame(
+                        {
+                            "Function": sig,
+                            "What it does": desc,
+                            "Example": example,
+                        }
+                        for sig, desc, example in PLAYGROUND_FUNCTIONS.values()
+                    ),
+                    hide_index=True,
+                    width="stretch",
+                    alt="Available formula functions and examples",
+                )
+                st.caption(
+                    "Operators: `+`, `-`, `*`, `/`, `( )`. Multi-line blocks support `#` comments, "
+                    "`name = expr` output lines, and `_helper = expr` private variables."
+                )
         st.pills(
-            "Starter snippets",
-            list(PLAYGROUND_EXAMPLES),
-            key="playground_example",
-            on_change=_use_playground_example,
+            "Insert function",
+            list(PLAYGROUND_FUNCTIONS),
+            key="playground_insert_fn",
+            on_change=_insert_playground_function,
+            format_func=lambda label: f"+ {label}",
             label_visibility="collapsed",
         )
         with st.form("formula_playground_form", border=False):

@@ -648,6 +648,8 @@ class DashboardTests(unittest.TestCase):
             app.date_input[1].set_value(pd.Timestamp("2024-03-31").date())
             app.pills(key="playground_example").set_value("KKO spread").run()
             self.assertIn("TP.KKO2.IS.INVE", app.text_area(key="playground_code").value)
+            app.pills(key="playground_insert_fn").set_value("pct_change()").run()
+            self.assertIn("pct_change(", app.text_area(key="playground_code").value)
             app.text_area(key="playground_code").set_value(
                 'inve = series("TP.KKO2.IS.INVE")\n'
                 'spread = inve - series("TP.KKO2.IS.CONS")'
