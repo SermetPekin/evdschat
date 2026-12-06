@@ -7,7 +7,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from evdschat import paths
+from evdschat import __version__, paths
 from evdschat.evds import update
 
 COMMANDS = {"app", "setup", "login", "status", "update", "refresh-saved", "prune-runs"}
@@ -21,6 +21,7 @@ def _add_range(parser: argparse.ArgumentParser, default_start: date) -> None:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="evdschat", description="Ask about the Turkish economy with CBRT EVDS data.")
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="command")
     app = commands.add_parser("app", help="Open the dashboard in your browser.")
     app.add_argument("--port", type=int, default=None)
@@ -111,7 +112,7 @@ def _prune_runs(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     # Backward compatible: `evdschat --start ...` still runs the CSV update.
-    if not argv or (argv[0] not in COMMANDS and argv[0] not in {"-h", "--help"}):
+    if not argv or (argv[0] not in COMMANDS and argv[0] not in {"-h", "--help", "-V", "--version"}):
         argv = ["update", *argv]
     args = _parser().parse_args(argv)
     paths.load_env()

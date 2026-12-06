@@ -11,7 +11,7 @@ from zipfile import ZipFile
 import pandas as pd
 import streamlit as st
 
-from evdschat import ai, config, paths, report, saved, seasonal, stats
+from evdschat import ai, config, dsl, paths, report, saved, seasonal, stats
 from evdschat.charts import line_chart
 from evdschat.compare import compare
 from evdschat.calculation import CalculationResult, calculate_indicator, source_unit, validate_calculation
@@ -772,6 +772,7 @@ def render_indicator_panel(
     catalog = _source_catalog(discovery)
     if ask:
         st.session_state.pop("indicator_preview", None)
+        st.session_state.pop("indicator_preview_editor", None)
         st.session_state.pop("indicator_ai_result", None)
         st.session_state.pop("conversation", None)
         st.session_state.pop("followup_notice", None)
@@ -831,6 +832,7 @@ def render_indicator_panel(
                 if outcome.calculation is not None and isinstance(outcome.proposal, Indicator):
                     st.session_state["indicator_calculation"] = outcome.calculation
                     st.session_state["indicator_preview"] = outcome.proposal
+                    st.session_state.pop("indicator_preview_editor", None)
                     st.session_state["indicator_ai_result"] = outcome.proposal
                     st.session_state["conversation"] = Conversation(
                         (*conversation.questions, followup), outcome.proposal, discovery,
@@ -869,21 +871,53 @@ def render_indicator_panel(
     )
     if preview:
         st.session_state.pop("indicator_preview", None)
+        st.session_state.pop("indicator_preview_editor", None)
+        st.session_state.pop("indicator_preview_editor", None)
         try:
             plan = result.plan if isinstance(result, Indicator) else None
-            indicator = Indicator(*editor, plan)
-            validate_formula(indicator.formula, catalog)
+            selected_freq = st.session_state.get("manual_frequency", "Auto (finest common)")
+            manual_freq = None if selected_freq == "Auto (finest common)" else selected_freq
             if plan is not None:
+                indicator = Indicator(*editor, plan)
+                validate_formula(indicator.formula, catalog)
                 validate_calculation(indicator)
                 st.session_state["indicator_calculation"] = calculate_indicator(indicator, start, end)
+            elif AUTO_DOWNLOAD_DEFAULT:
+                with st.spinner("Fetching EVDS metadata & observations and calculating locally…"):
+                    calc_result = dsl.calculate_manual(
+                        editor[1],
+                        start,
+                        end,
+                        name=editor[0],
+                        unit=editor[2],
+                        description=editor[3],
+                        frequency=manual_freq,
+                        output_root=RUNS_PATH,
+                    )
+                indicator = calc_result.indicator
+                st.session_state["indicator_calculation"] = calc_result
+                st.session_state["indicator_name"] = indicator.name
+                st.session_state["indicator_unit"] = indicator.unit
+                st.session_state["indicator_description"] = indicator.description
+                editor = (indicator.name, editor[1], indicator.unit, indicator.description)
+            else:
+                indicator = Indicator(*editor, None)
+                validate_formula(indicator.formula, catalog)
         except (ValueError, RuntimeError, OSError) as exc:
             st.error(str(exc))
         else:
             st.session_state["indicator_preview"] = indicator
+            st.session_state["indicator_preview_editor"] = editor
 
     draft = st.session_state.get("indicator_preview")
-    if draft is not None and editor != (draft.name, draft.formula, draft.unit, draft.description):
+    expected_editor = st.session_state.get("indicator_preview_editor")
+    if draft is not None and (
+        (expected_editor is not None and editor != expected_editor)
+        or (expected_editor is None and editor != (draft.name, draft.formula, draft.unit, draft.description))
+    ):
         st.session_state.pop("indicator_preview", None)
+        st.session_state.pop("indicator_preview_editor", None)
+        st.session_state.pop("indicator_preview_editor", None)
         draft = None
         st.caption(":material/edit: The formula changed. Preview it again before saving.")
     if draft is not None:
@@ -911,12 +945,13 @@ def render_indicator_panel(
                 )
 
         def approve(ready: bool) -> None:
-            if st.button("Approve & save indicator", disabled=not ready, type="primary", icon=":material/bookmark_add:"):
+            can_save = ready and (draft.plan is not None or bool(catalog))
+            if st.button("Approve & save indicator", disabled=not can_save, type="primary", icon=":material/bookmark_add:"):
                 _save_draft(pin=False)
-            if st.button("Save & pin", disabled=not ready, type="secondary", icon=":material/push_pin:", key="save-and-pin"):
+            if st.button("Save & pin", disabled=not can_save, type="secondary", icon=":material/push_pin:", key="save-and-pin"):
                 _save_draft(pin=True)
 
-        if draft.plan is not None and calculation is not None and calculation.indicator == draft:
+        if calculation is not None and calculation.indicator == draft:
             _show_calculation(calculation, "preview", approve)
             conversation = st.session_state.get("conversation")
             if conversation is not None and conversation.indicator == draft:
@@ -1343,10 +1378,9 @@ def _compare(saved_list: list[Indicator]) -> None:
 def _formula_editor(catalog: dict[str, str]) -> None:
     with st.expander("Write your own formula", icon=":material/function:"):
         st.caption(
-            'Use `series("CODE")`, numbers, parentheses and `+ - * /`. Calendar functions: `lag(x, n)`, '
-            '`pct_change(x, n)`, `rolling_mean(x, n)`, `rolling_sum(x, n)`, `rebase(x, "2020-01-01")`, '
-            '`real(x, cpi, "2020-01-01")`. Seasonal adjustment: `sa(x)`, `trend(x)` (TRAMO/SEATS; add `"x13"` '
-            'for X13). Missing periods are never filled.'
+            'Enter any EVDS ticker directly (no AI key needed): `series("CODE")`, optional `agg="sum"|"mean"|"last"` '
+            'when downsampling, `+ - * /`, calendar functions (`lag`, `pct_change`, `rolling_mean`, `rolling_sum`, '
+            '`rebase`, `real`), seasonal adjustment (`sa(x)`, `trend(x)`), or multi-line `name = expr` blocks.'
         )
         with st.container(horizontal=True, gap="small"):
             with st.popover("Browse series", icon=":material/menu_book:"):
@@ -1365,13 +1399,28 @@ def _formula_editor(catalog: dict[str, str]) -> None:
             )
         with st.form("indicator_editor", border=False):
             with st.container(horizontal=True):
-                st.text_input("Indicator name", key="indicator_name", max_chars=120)
-                st.text_input("Output unit", key="indicator_unit", max_chars=80, width=180)
+                st.text_input(
+                    "Indicator name", key="indicator_name", max_chars=120,
+                    placeholder="Optional — auto-filled if blank",
+                )
+                st.text_input(
+                    "Output unit", key="indicator_unit", max_chars=80, width=180,
+                    placeholder="Auto",
+                )
+                st.selectbox(
+                    "Target frequency",
+                    ["Auto (finest common)", "monthly", "quarterly", "annual", "native"],
+                    key="manual_frequency",
+                    width=190,
+                )
             st.text_area(
-                "Formula", key="indicator_formula", max_chars=500,
+                "Formula", key="indicator_formula", max_chars=1000,
                 placeholder='series("TP.KKO2.IS.INVE") - series("TP.KKO2.IS.CONS")',
             )
-            st.text_area("Description and assumptions", key="indicator_description", max_chars=2000)
+            st.text_area(
+                "Description and assumptions", key="indicator_description", max_chars=2000,
+                placeholder="Optional",
+            )
             st.form_submit_button(
                 "Validate & preview", icon=":material/play_arrow:", on_click=_flag, args=("preview_submitted",),
             )

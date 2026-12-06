@@ -44,7 +44,7 @@
     and overlay the raw unadjusted series
   </text>
   <!-- Blinking cursor line -->
-  <rect x="556" y="285" width="2" height="22" rx="1" fill="#0F766E"/>
+  <rect x="526" y="285" width="2" height="22" rx="1" fill="#0F766E"/>
 
   <!-- Bottom bar of composer -->
   <line x1="214" y1="324" x2="986" y2="324" stroke="#EDF2F2" stroke-width="1"/>

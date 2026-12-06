@@ -101,6 +101,17 @@ class CliTests(unittest.TestCase):
         prune.assert_called_once_with(keep=2, dry_run=True)
         self.assertIn("Would remove 2 old run(s)", printed.call_args.args[0])
 
+    def test_version_flag_prints_package_version(self):
+        import io
+        from contextlib import redirect_stdout
+        import evdschat
+
+        buffer = io.StringIO()
+        with redirect_stdout(buffer), self.assertRaises(SystemExit) as ctx:
+            cli.main(["--version"])
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertIn(evdschat.__version__, buffer.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

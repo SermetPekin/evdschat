@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import pandas as pd
+    from evdschat.calculation import CalculationResult
     from evdschat.workflow import WorkflowResult
 
 
@@ -717,6 +718,193 @@ def calc(
         end=end_date,
         retrieved_at=datetime.now(timezone.utc).isoformat(),
     )
+
+
+def _infer_output_unit(formula: str, input_units: Mapping[str, str]) -> str:
+    """Best-effort canonical output unit label from an AST formula and source units."""
+    try:
+        tree = ast.parse(formula, mode="eval")
+    except SyntaxError:
+        return "source units"
+
+    def infer(node: ast.AST) -> str | None:
+        if isinstance(node, ast.Constant):
+            return ""
+        if isinstance(node, ast.UnaryOp):
+            return infer(node.operand)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            fn = node.func.id
+            if fn == "series" and node.args and isinstance(node.args[0], ast.Constant):
+                return input_units.get(str(node.args[0].value), "source units")
+            if fn == "pct_change":
+                return "%"
+            if fn == "rebase":
+                return "index"
+            if fn in {"lag", "rolling_mean", "rolling_sum", "sa", "trend", "real"} and node.args:
+                return infer(node.args[0])
+        if isinstance(node, ast.BinOp):
+            left, right = infer(node.left), infer(node.right)
+            if isinstance(node.op, (ast.Add, ast.Sub)):
+                return left if left and left == right else (left or right)
+            if isinstance(node.op, ast.Div):
+                if left and right and left == right:
+                    return "ratio"
+                if left and not right:
+                    return left
+            if isinstance(node.op, ast.Mult):
+                if left == "ratio" and isinstance(node.right, ast.Constant) and node.right.value == 100:
+                    return "%"
+                if right == "ratio" and isinstance(node.left, ast.Constant) and node.left.value == 100:
+                    return "%"
+                if left and not right:
+                    return left
+                if right and not left:
+                    return right
+        return None
+
+    return infer(tree.body) or "source units"
+
+
+def calculate_manual(
+    formula: str,
+    start: date,
+    end: date,
+    *,
+    name: str = "",
+    unit: str = "",
+    description: str = "",
+    frequency: str | None = None,
+    output_root: Path | None = None,
+) -> CalculationResult:
+    """Evaluate a user-written formula or multi-line block directly against EVDS and return a CalculationResult.
+
+    Used by the dashboard's *Write your own formula* editor so any EVDS ticker can be
+    calculated, plotted, downloaded, and saved without AI discovery.
+    """
+    from evdschat import evds, paths
+    from evdschat.calculation import (
+        FREQUENCIES,
+        PERIODS,
+        RANK,
+        CalculationResult,
+        calculate_indicator,
+        source_unit,
+        validate_calculation,
+    )
+    from evdschat.indicators import CalculationPlan, Indicator, OutputSeries, SeriesInput, validate_formula
+
+    if not isinstance(formula, str) or not formula.strip():
+        raise ValueError("Enter a formula using series(\"CODE\").")
+    if start > end:
+        raise ValueError("Start date must not be after end date.")
+    if frequency is not None and frequency not in _VALID_FREQUENCIES:
+        raise ValueError("frequency must be 'native', 'monthly', 'quarterly', or 'annual'.")
+
+    clean_name = name.strip() or "Manual indicator"
+    formulas, inline_aggs = parse_dsl(formula, default_name=clean_name)
+    if len(formulas) > 6:
+        raise ValueError("A manual formula block supports at most 6 output series.")
+
+    codes: list[str] = []
+    seen: set[str] = set()
+    for expr_str in formulas.values():
+        expr_codes = extract_series_codes(expr_str)
+        validate_formula(expr_str, expr_codes)
+        for code in expr_codes:
+            if code not in seen:
+                seen.add(code)
+                codes.append(code)
+    if not codes:
+        raise ValueError("Formula must reference at least one series(\"CODE\").")
+
+    paths.load_env()
+    metadata_map: dict[str, dict[str, str]] = {}
+    native_freqs: dict[str, str] = {}
+    for code in codes:
+        meta = evds.fetch_series_metadata(code)
+        metadata_map[code] = meta
+        freq_str = meta.get("FREQUENCY.STR", "").strip().upper()
+        native = FREQUENCIES.get(freq_str)
+        if native is None:
+            raise ValueError(f"{code}: unsupported or missing native frequency in EVDS metadata ({freq_str!r}).")
+        native_freqs[code] = native
+
+    coarsest = max(native_freqs.values(), key=RANK.__getitem__)
+    if frequency is None:
+        target = coarsest if (len(set(native_freqs.values())) == 1 or coarsest in PERIODS) else "monthly"
+        plan_freq = "native" if len(set(native_freqs.values())) == 1 and target not in PERIODS else target
+    elif frequency == "native":
+        if len(set(native_freqs.values())) != 1:
+            raise ValueError("Mixed native frequencies require an explicit target frequency ('monthly', 'quarterly', or 'annual').")
+        target, plan_freq = coarsest, "native"
+    else:
+        target, plan_freq = frequency, frequency
+
+    for code, native in native_freqs.items():
+        if RANK[target] < RANK[native]:
+            raise ValueError(f"{code}: cannot upsample {native} series to {target} target frequency.")
+
+    series_inputs: list[SeriesInput] = []
+    canonical_units: dict[str, str] = {}
+    for code in codes:
+        meta = metadata_map[code]
+        native = native_freqs[code]
+        agg = resolve_aggregation(code, native, target, inline_agg=inline_aggs.get(code))
+        series_name = meta.get("SERIE.NAME.ENG") or meta.get("SERIE.NAME") or code
+        freq_str = meta["FREQUENCY.STR"]
+        raw_unit = _metadata_unit(meta) or "source units"
+        datagroup = meta.get("DATAGROUP.CODE", "").strip()
+        candidate = SeriesInput(
+            code=code, name=series_name, frequency=freq_str, unit=raw_unit, aggregation=agg, datagroup=datagroup,
+        )
+        series_inputs.append(candidate)
+        try:
+            _, _, canonical_units[code] = source_unit(candidate)
+        except ValueError:
+            canonical_units[code] = raw_unit
+
+    items = list(formulas.items())
+    first_label, first_formula = items[0]
+    resolved_name = name.strip() or (first_label if len(items) == 1 else "Manual indicator")
+    resolved_desc = description.strip() or f"Manual EVDS formula ({', '.join(codes)})."
+    output_items: list[OutputSeries] = []
+    for idx, (label, expr_str) in enumerate(items):
+        inferred = _infer_output_unit(expr_str, canonical_units)
+        item_unit = (unit.strip() if idx == 0 and unit.strip() else "") or inferred
+        output_items.append(OutputSeries(label=label, formula=expr_str, unit=item_unit))
+
+    primary_unit = output_items[0].unit
+    plan = CalculationPlan(
+        frequency=plan_freq,
+        inputs=tuple(series_inputs),
+        assumptions=(
+            f"Manual EVDS formula evaluated locally at {target} frequency.",
+            "Source metadata resolved via evdspy.get_metadata; missing periods are never filled.",
+        ),
+        series=tuple(output_items) if len(output_items) > 1 else None,
+    )
+    indicator = Indicator(resolved_name, first_formula, primary_unit, resolved_desc, plan)
+    target_root = output_root or (paths.data_dir() / "indicator_runs")
+
+    try:
+        validate_calculation(indicator)
+    except ValueError:
+        res = calc(formula, start=start, end=end, frequency=frequency, name=resolved_name)
+        fallback_indicator = Indicator(resolved_name, first_formula, primary_unit, resolved_desc, None)
+        return CalculationResult(
+            indicator=fallback_indicator,
+            raw=res.raw,
+            aligned=res.aligned,
+            values=res.values.rename("value"),
+            warnings=res.warnings,
+            retrieved_at=res.retrieved_at,
+            directory=None,
+            start=res.start,
+            end=res.end,
+            series=res.series if len(res.series) > 1 else None,
+        )
+
+    return calculate_indicator(indicator, start, end, output_root=target_root)
 
 
 def ask(

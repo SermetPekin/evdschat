@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+import tomllib
+
+_pyproject = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8"))
+
 project = "EVDSChat"
 author = "Sermet Pekin"
 copyright = "2026, Sermet Pekin"
-release = "1.0.1"
+release = str(_pyproject["project"]["version"])
 
 extensions = [
     "myst_parser",

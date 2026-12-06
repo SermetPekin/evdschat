@@ -18,6 +18,10 @@ Ask about the Turkish economy in plain language — or write concise, reproducib
 - Shareable outputs: printable methodology report, Excel workbook, CSV/ZIP, chart PNG, standalone `.py` & `.ipynb`
 - CLI for CSV exports and scheduled refreshes
 
+![EVDSChat search-first dashboard](https://raw.githubusercontent.com/SermetPekin/evdschat/main/docs/_static/ui-home.png)
+
+![EVDSChat local calculation result with JDemetra+ seasonal adjustment overlay](https://raw.githubusercontent.com/SermetPekin/evdschat/main/docs/_static/ui-result.png)
+
 ## Install
 
 Requires Python 3.11 or newer. [pipx](https://pipx.pypa.io/) keeps the app in its own environment:
@@ -103,8 +107,10 @@ the search box), and click **Search** (or press Enter).
 ## Formula editor and AI assistance
 
 Install the updated dependencies with `python -m pip install -e .`, then restart
-Streamlit. **Write your own formula** supports manual formulas against any
-discovered or loaded catalog series and works without an AI key.
+Streamlit. **Write your own formula** supports single expressions, multi-line
+`name = expr` blocks, and per-series `agg="sum"|"mean"|"last"` downsampling
+directly against any EVDS ticker — fetching metadata and observations locally
+with **no AI key required**.
 
 To enable AI suggestions, configure your provider in the in-app **Setup & AI settings**
 dialog (or locally in `.env` — never overwrite an existing `.env` or paste keys into prompts):

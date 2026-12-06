@@ -546,6 +546,42 @@ class DashboardTests(unittest.TestCase):
         self.assertTrue(any(b.key == "search-error-connect-tcmb" for b in app.button))
         self.assertTrue(any(b.key == "search-error-open-setup" for b in app.button))
 
+    def test_manual_formula_editor_calculates_directly_via_dsl_without_ai(self):
+        months = pd.date_range("2022-01-01", "2024-12-01", freq="MS")
+        evds_df = pd.DataFrame({
+            "Tarih": months.strftime("%Y-%m"),
+            "TP.KKO2.IS.TOP": [75.0 + 0.1 * i for i in range(len(months))],
+        })
+        meta = {
+            "SERIE.CODE": "TP.KKO2.IS.TOP",
+            "DATAGROUP.CODE": "bie_kko2",
+            "SERIE.NAME": "Manufacturing Capacity Utilization",
+            "FREQUENCY.STR": "AYLIK",
+            "UNIT": "puan",
+        }
+        runs = self.indicators_path.parent / "runs"
+        with patch("evdschat.ai.get_assistant") as provider, patch(
+            "evdschat.evds.fetch_series_metadata", return_value=meta
+        ), patch("evdschat.evds.fetch_series", return_value=evds_df), patch(
+            "evdschat.indicator_ui.AUTO_DOWNLOAD_DEFAULT", True
+        ), patch("evdschat.indicator_ui.RUNS_PATH", runs):
+            app = AppTest.from_file(str(DASHBOARD)).run()
+            app.date_input[0].set_value(pd.Timestamp("2023-01-01").date())
+            app.date_input[1].set_value(pd.Timestamp("2024-12-31").date())
+            app.text_input(key="indicator_name").set_value("KKO Level")
+            app.text_area(key="indicator_formula").set_value('series("TP.KKO2.IS.TOP")')
+            button(app, "Validate & preview").click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.metric[0].value, "78.50")
+            self.assertFalse(button(app, "Approve & save indicator").disabled)
+            button(app, "Approve & save indicator").click().run()
+        self.assertFalse(app.exception)
+        provider.assert_not_called()
+        saved_items = load_indicators(self.indicators_path)
+        self.assertEqual(len(saved_items), 1)
+        self.assertEqual(saved_items[0].name, "KKO Level")
+        self.assertIsNotNone(saved_items[0].plan)
+
 
 if __name__ == "__main__":
     unittest.main()

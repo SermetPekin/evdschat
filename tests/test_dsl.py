@@ -177,8 +177,13 @@ class ExprAndParserTests(unittest.TestCase):
                 parse_formulas(bad)
 
     def test_public_package_exports(self):
-        for symbol in ("calc", "ask", "series", "lag", "pct_change", "rolling_mean", "rolling_sum", "rebase", "real", "sa", "trend", "Expr"):
+        import tomllib
+        from pathlib import Path
+
+        for symbol in ("__version__", "calc", "ask", "series", "lag", "pct_change", "rolling_mean", "rolling_sum", "rebase", "real", "sa", "trend", "Expr"):
             self.assertTrue(hasattr(evdschat, symbol))
+        expected = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text())["project"]["version"]
+        self.assertEqual(evdschat.__version__, expected)
 
 
 @unittest.skipIf(pd is None, "pandas not installed")
@@ -246,6 +251,39 @@ class CalcAndAskTests(unittest.TestCase):
         self.assertEqual(annual.frequency, "annual")
         self.assertEqual(annual.aggregations, {"TP.CPI": "mean"})
         self.assertEqual(len(annual.values), 2)
+
+    def test_calculate_manual_builds_verified_plan_and_infers_unit_without_ai(self):
+        import tempfile
+        from pathlib import Path
+        from evdschat.dsl import calculate_manual
+
+        months = pd.date_range("2022-01-01", "2024-12-01", freq="MS")
+        evds_df = pd.DataFrame({
+            "Tarih": months.strftime("%Y-%m"),
+            "TP.CPI": [100.0 * (1.01 ** i) for i in range(len(months))],
+        })
+        meta = {
+            "SERIE.CODE": "TP.CPI",
+            "DATAGROUP.CODE": "bie_cpi",
+            "SERIE.NAME": "Genel Endeks (2003=100)",
+            "FREQUENCY.STR": "AYLIK",
+            "UNIT": "",
+        }
+        with tempfile.TemporaryDirectory() as directory, patch("evdschat.paths.load_env"), patch(
+            "evdschat.evds.fetch_series_metadata", return_value=meta
+        ), patch("evdschat.evds.fetch_series", return_value=evds_df) as fetch_data:
+            res = calculate_manual(
+                'pct_change(series("TP.CPI"), 12)',
+                date(2023, 1, 1),
+                date(2024, 12, 31),
+                name="CPI YoY",
+                output_root=Path(directory),
+            )
+        fetch_data.assert_called_once()
+        self.assertIsNotNone(res.indicator.plan)
+        self.assertEqual(res.indicator.unit, "%")
+        self.assertEqual(len(res.values), 24)
+        self.assertIsNotNone(res.directory)
 
     def test_ask_delegates_to_workflow(self):
         sentinel = object()
