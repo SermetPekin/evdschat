@@ -1544,6 +1544,7 @@ def _send_to_playground(indicator: Indicator) -> None:
         freq if freq in {"monthly", "quarterly", "annual", "native"} else "Auto (finest common)"
     )
     st.session_state["playground_open"] = True
+    st.session_state["playground_sent_notice"] = indicator.name
     st.session_state.pop("playground-expander", None)
 
 
@@ -1601,12 +1602,33 @@ def _formula_playground(start: date, end: date) -> None:
 
 
 def _formula_playground_panel(start: date, end: date) -> None:
+    sent_name = st.session_state.pop("playground_sent_notice", None)
+    if sent_name:
+        st.toast(
+            f"**{sent_name}** loaded into [Formula playground ↑](#formula-playground) at the top of the page.",
+            icon=":material/arrow_upward:",
+        )
+        try:
+            import streamlit.components.v1 as components
+
+            components.html(
+                "<script>try { window.parent.document.querySelector('.st-key-playground-panel')"
+                "?.scrollIntoView({behavior: 'smooth', block: 'start'}); } catch (e) {}</script>",
+                height=0,
+            )
+        except Exception:
+            pass
     with st.container(border=True, key="playground-panel"):
         with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-            st.subheader("Formula playground", icon=":material/code:", anchor=False, width="content")
+            st.subheader("Formula playground", icon=":material/code:", anchor="formula-playground", width="content")
             st.badge("Zero AI · Free EVDS box", color="green")
             st.space("stretch")
             st.button("Close", icon=":material/close:", type="tertiary", key="playground-close", on_click=_close_playground)
+        if sent_name:
+            st.info(
+                f"Loaded **{sent_name}** into the Formula playground — edit below and click **Run formula**.",
+                icon=":material/code:",
+            )
         st.caption(
             'Write any EVDS ticker expression or multi-line `name = expr` block (`#` comments and `_` helpers supported) '
             'to fetch data and plot immediately — uses your selected date range '
