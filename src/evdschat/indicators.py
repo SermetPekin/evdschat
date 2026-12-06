@@ -182,7 +182,7 @@ def validate_formula(formula: str, available: Collection[str]) -> ast.Expression
             name = node.func.id
             if name == "series":
                 if len(node.args) != 1 or not isinstance(node.args[0], ast.Constant) or not isinstance(node.args[0].value, str):
-                    raise ValueError('series takes one quoted code, e.g. series("TP.FDVY01").')
+                    raise ValueError('series takes one quoted code, e.g. series("SERIES_CODE").')
                 code = node.args[0].value
                 if code not in available:
                     raise ValueError(f"Unknown source series: {code}")

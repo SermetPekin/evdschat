@@ -31,7 +31,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("setup", help="Store API keys and connect TCMB discovery.")
     commands.add_parser("login", help="Sign in to TCMB series discovery (EVDS MCP).")
     commands.add_parser("status", help="Show where settings live and what is configured.")
-    update_parser = commands.add_parser("update", help="Export the six core FX-position series to CSV.")
+    update_parser = commands.add_parser("update", help="Export the default EVDS snapshot series to CSV.")
     _add_range(update_parser, date(2010, 1, 1))
     update_parser.add_argument("--output", type=Path, default=None, help="Output directory (default: <home>/data)")
     refresh = commands.add_parser("refresh-saved", help="Recalculate every saved indicator (for cron/schedulers).")

@@ -1,4 +1,4 @@
-"""Fetch and summarize the selected EVDS foreign exchange position series."""
+"""Fetch, normalize, and summarize CBRT EVDS time series."""
 
 import os
 import re

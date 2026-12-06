@@ -21,7 +21,7 @@ source .venv/bin/activate
 python -m pip install -e .                       # install (Python >= 3.11)
 evdschat app                                # dashboard (127.0.0.1 only; --port/--host)
 evdschat setup | login | status             # keys -> .env (0600), TCMB OAuth, config check
-evdschat update --start 2020-01-01          # six FX-position series -> CSVs (bare `--start` still works)
+evdschat update --start 2020-01-01          # default snapshot series -> CSVs (bare `--start` still works)
 evdschat refresh-saved --start 2015-01-01   # recalculate all saved plans (cron)
 evdschat prune-runs --keep 3 [--dry-run]    # prune older cached runs under data/indicator_runs/
 python -m unittest discover -s tests -v          # full test suite (~107 tests, ~5s)

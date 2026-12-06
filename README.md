@@ -1,14 +1,3 @@
-Seri Açıklamaları		
-TP.FDVY01	A.Varlıklar-Düzey	Gözlem Değeri: Bitiş
-TP.FDVY12	B.Yükümlülükler-Düzey	Gözlem Değeri: Bitiş
-TP.FDVY37	C.Net Döviz Pozisyonu-Düzey	Gözlem Değeri: Bitiş
-TP.FDVY38	D.Kısa Vadeli Varlıklar-Düzey	Gözlem Değeri: Bitiş
-TP.FDVY39	E.Kısa Vadeli Yükümlülükler-Düzey	Gözlem Değeri: Bitiş
-TP.FDVY40	F.Kısa Vadeli Net Döviz Pozisyonu-Düzey	Gözlem Değeri: Bitiş
-
-TP_GSYIH20_BY_B1GQ Gayrisafi Yurt İçi Hasıla (Harcama Yöntemiyle, Cari Fiyatlarla)
-
-
 # EVDSChat
 
 Ask about the Turkish economy in plain language. EVDSChat finds the right
@@ -63,7 +52,7 @@ evdschat app [--port N] [--host ADDR]   dashboard (listens on 127.0.0.1 by defau
 evdschat setup                          keys + TCMB sign-in
 evdschat login                          TCMB sign-in only
 evdschat status                         what is configured (exit code 1 if incomplete)
-evdschat update --start 2020-01-01      export the six core FX-position series to CSV
+evdschat update --start 2020-01-01      export the default EVDS snapshot series to CSV
 evdschat refresh-saved --start 2015-01-01   recalculate every saved indicator
 ```
 
@@ -86,57 +75,35 @@ in `src/evdschat/app/.streamlit/config.toml` so installed copies keep the look.
 An existing environment variable takes precedence over `.env`. No API key argument is
 passed to evdspy, avoiding its explicit-key file-saving behavior.
 
-## Core series
-
-| EVDS code | Description |
-| --- | --- |
-| TP.FDVY01 | A.Varlıklar-Düzey |
-| TP.FDVY12 | B.Yükümlülükler-Düzey |
-| TP.FDVY37 | C.Net Döviz Pozisyonu-Düzey |
-| TP.FDVY38 | D.Kısa Vadeli Varlıklar-Düzey |
-| TP.FDVY39 | E.Kısa Vadeli Yükümlülükler-Düzey |
-| TP.FDVY40 | F.Kısa Vadeli Net Döviz Pozisyonu-Düzey |
-
-These are level/stock series (observation at period end), not period sums.
-Requests retain native frequency without averaging or resampling. Values retain
-the source units; confirm currency and scaling in the EVDS series descriptions
-before interpreting them.
-
 ## Dashboard
 
 Open the local URL printed by Streamlit (normally `http://localhost:8501`).
-Choose the date range (the calendar button under the search box), open
-**Core FX position dashboard** and click **Refresh from EVDS**.
-The initial dashboard focuses on the six foreign exchange position series above,
-not GDP or the broader macroeconomic indicator set.
+The home page is search-first for any CBRT EVDS indicator: enter an economic
+question in the query bar, pick a date range (using the calendar button under
+the search box), and click **Search** (or press Enter).
 
-- Six cards show latest levels, absolute changes and comparison periods.
-- Historical charts can be selected individually.
-- Tables and CSV downloads expose the raw observations and summary.
-- Refresh bypasses the EVDS cache and replaces the browser session's snapshot
-  only after successful validation. Failed refreshes report an error and retain
-  the previous snapshot, explicitly marked as not updated.
+- EVDSChat discovers matching EVDS series via TCMB's official MCP server, plans
+  frequency alignment and currency conversion, downloads native observations via
+  `evdspy`, and calculates locally.
+- Results display interactive charts, summary metrics, calculated observations,
+  assumptions, source evidence, and downloads (HTML/Markdown report, Excel, CSV,
+  ZIP, standalone Python script, and Jupyter notebook).
+- Follow-up refinements update the active result in place (for example, switching
+  currency, frequency, real terms, year-on-year change, or seasonal adjustment).
 - No fabricated values are shown before a successful fetch. Stored credentials are
   never echoed back into the dashboard; first-run Setup only writes `.env` when
   running locally on `127.0.0.1` / `localhost`.
 
-Changing chart selections does not fetch data again. Date inputs take effect
-only when Refresh is clicked; the displayed snapshot's requested range and UTC
-retrieval time remain visible. Values are in source units, and delta colors are
-neutral: increases are not necessarily economic improvements.
-The dashboard retains data for the active Streamlit session; use downloads to
-save it, or the CLI below for persistent local exports.
+An optional collapsible snapshot panel at the bottom of the dashboard also allows
+loading a built-in default EVDS snapshot without running an AI search. Refreshing
+it bypasses the EVDS cache and replaces the session snapshot only after validation;
+failed refreshes report an error and retain the previous snapshot.
 
 ## Formula editor and AI assistance
 
 Install the updated dependencies with `python -m pip install -e .`, then restart
-Streamlit. The home page is search-first: enter one economic question in the
-prominent query bar and click **Search** (or press Enter). Results appear below,
-with charts, calculated observations and downloads. Assumptions, formula details
-and source evidence are in tabs. **Write your own formula** supports manual formulas.
-The date range sits in the calendar button under the search box. The original
-six-series dashboard remains available under **Core FX position dashboard · six EVDS series**.
-The editor also works before EVDS data is loaded and without an AI key.
+Streamlit. **Write your own formula** supports manual formulas against any
+discovered or loaded catalog series and works without an AI key.
 
 To enable AI suggestions, configure your provider in the in-app **Setup & AI settings**
 dialog (or locally in `.env` — never overwrite an existing `.env` or paste keys into prompts):
@@ -178,8 +145,7 @@ local dashboard, not a remotely hosted multi-user deployment.
 In the assistant panel, describe the indicator, consent to sending the prompt
 and public metadata, leave **Automatically discover missing inputs with EVDS MCP**
 and **Automatically download, align and calculate** enabled, select the analysis
-date range under the search box, and click **Search**. Refreshing the original six
-series first is not necessary. The app researches required inputs, verifies their
+date range under the search box, and click **Search**. The app researches required inputs, verifies their
 metadata, plans alignment/conversion, downloads native observations through
 evdspy and calculates locally. There is no approval dialog for individual
 searches, model turns or downloads. **Find EVDS series via MCP** remains an
@@ -210,8 +176,8 @@ candidates are not fetched. Planning can request further discovery, bounded to
 three research/planning passes. Further searches stop if source metadata does
 not change, or if the planner reports an engine limitation or a need for user
 clarification. Missing facts or unsupported transformations
-produce explicit guidance instead of an invented calculation. The original
-six-series snapshot remains independent and unchanged.
+produce explicit guidance instead of an invented calculation. Any loaded
+snapshot remains independent and unchanged.
 
 ### Evidence-preserving planning and engine tools
 
@@ -236,7 +202,7 @@ The planner can call four local, read-only tools:
   requested range; these are not observation counts or trading-day estimates.
 - `validate_plan`: restricted formula, source provenance, currency dimensions,
   frequency and metadata-coverage checks. Errors go back to OpenAI for revision.
-  For GDP requests using the core EVDS stock catalog, targeted request-aware
+  For stock/GDP ratio requests, targeted request-aware
   checks also reject GDP subtotals and single-quarter denominators when yearly
   GDP is required. Accepted rolling totals must add current GDP and calendar
   lags 1–3 in the denominator. Explicit single-quarter GDP requests remain
@@ -274,12 +240,12 @@ review the methodology before approving the saved definition.
    calculated CSV, aligned-input CSV and native-source ZIP directly from the
    preview. **Validate & preview** recalculates an edited plan explicitly.
    Disabling automatic calculation retains the proposal-only workflow and
-   manual previews against the original loaded six-series data.
+   manual previews against the loaded catalog data.
 4. Click **Approve & save indicator** to persist the previewed definition locally.
    Plans are saved with their source metadata and aggregation rules.
    **Refresh saved indicator** replays a saved plan over the selected date range
-   without another AI request. Legacy/manual definitions still use the active
-   six-series snapshot. Ordinary dashboard reruns do not download again.
+   without another AI request. Legacy/manual definitions without a plan use the
+   active loaded snapshot. Ordinary dashboard reruns do not download again.
 
 ### Automatic calculation rules
 
@@ -338,7 +304,7 @@ observations including revisions.
 Manual example:
 
 ```text
-100 * series("TP.FDVY38") / series("TP.FDVY39")
+100 * series("SERIES_A") / series("SERIES_B")
 ```
 
 Supported syntax is numbers, parentheses, `series("CODE")`, `+ - * /` and the calendar
@@ -350,7 +316,7 @@ other functions, and references to other derived indicators are rejected.
 Calculations align by normalized observation period and do not fill missing
 values. Zero denominators and numeric overflow become unavailable observations
 with explicit warnings. An entirely unavailable preview cannot be saved.
-Manual definitions without a calculation plan use the existing six series without
+Manual definitions without a calculation plan evaluate against the loaded catalog without
 resampling; their output units remain user-reviewed labels. Automatic plans use
 the verified-unit and alignment rules above. Editing a plan's formula must retain
 its selected input set; request a new AI plan to change sources or frequency.
