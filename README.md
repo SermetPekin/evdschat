@@ -299,7 +299,7 @@ observations including revisions.
 Manual example:
 
 ```text
-100 * series("SERIES_A") / series("SERIES_B")
+100 * series("TP.TURIZMYZSY.GK378331476") / series("TP.TURIZMYZSY.GK378331478")
 ```
 
 Supported syntax is numbers, parentheses, `series("CODE")`, `+ - * /` and the calendar
@@ -387,10 +387,11 @@ Files are generated only when clicked. Every chart also has a **Save as PNG** bu
 ## Manual update
 
 ```bash
-evdschat update --series SERIES_A SERIES_B --start 2010-01-01
-evdschat update --series SERIES_A --start 2020-01-01 --end 2025-12-31 --output data
+# Example: monthly tourist arrivals from Germany and the United Kingdom
+evdschat update --series TP.TURIZMYZSY.GK378331476 TP.TURIZMYZSY.GK378331478 --start 2010-01-01
+evdschat update --series TP.TURIZMYZSY.GK378331476 --start 2020-01-01 --end 2025-12-31 --output data
 # Older form, still supported:
-evdschat --series SERIES_A --start 2020-01-01
+evdschat --series TP.TURIZMYZSY.GK378331476 --start 2020-01-01
 ```
 
 The default output folder is `data/` inside the settings folder.
@@ -425,22 +426,23 @@ Use `evdschat.calc(...)` to evaluate the exact same formula syntax directly from
 ```python
 import evdschat
 
-# Single expression
-res = evdschat.calc('pct_change(series("SERIES_A"), 12)', start="2020-01-01")
+# Single expression — YoY % change in tourist arrivals from Germany
+res = evdschat.calc('pct_change(series("TP.TURIZMYZSY.GK378331476"), 12)', start="2020-01-01")
 print(res.df.tail())
 
 # Multi-line block -> period-indexed DataFrame with one column per output
 res = evdschat.calc(
     """
-    # Reusable private helper (omitted from output columns)
-    _idx  = series("SERIES_A")
-    yoy   = pct_change(_idx, 12)
-    sa_x  = sa(series("SERIES_B"))
+    # Reusable private helpers (omitted from output columns)
+    _de = series("TP.TURIZMYZSY.GK378331476")   # Germany
+    _uk = series("TP.TURIZMYZSY.GK378331478")   # United Kingdom
+    de_yoy = pct_change(_de, 12)
+    uk_sa  = sa(_uk)                            # seasonally adjusted (TRAMO/SEATS)
     """,
     start="2020-01-01",
     end="2025-12-31",
 )
-print(res["yoy"].tail())
+print(res["de_yoy"].tail())
 ```
 
 **Composable Python helpers** (lazy expressions that compile to the same safe AST formula):
@@ -448,9 +450,9 @@ print(res["yoy"].tail())
 ```python
 from evdschat import calc, pct_change, sa, series
 
-yoy = pct_change(series("SERIES_A"), 12)
-sa_mom = pct_change(sa(series("SERIES_B")), 1)
-res = calc({"YoY": yoy, "SA MoM": sa_mom}, start="2020-01-01")
+de_yoy = pct_change(series("TP.TURIZMYZSY.GK378331476"), 12)       # Germany YoY %
+fr_sa_mom = pct_change(sa(series("TP.TURIZMYZSY.GK378331474")), 1) # France SA MoM %
+res = calc({"Germany YoY": de_yoy, "France SA MoM": fr_sa_mom}, start="2020-01-01")
 ```
 
 All formula helpers are exported at the top level: `series`, `lag`, `pct_change`, `rolling_mean`, `rolling_sum`, `rebase`, `real`, `sa`, and `trend`. Pass `data=df` to `calc(...)` to evaluate against a local DataFrame offline.
@@ -474,7 +476,10 @@ from evdschat.evds import update
 
 paths.load_env()  # reads <settings folder>/.env
 summary = update(
-    date(2020, 1, 1), date.today(), paths.data_dir(), codes=("SERIES_A", "SERIES_B")
+    date(2020, 1, 1),
+    date.today(),
+    paths.data_dir(),
+    codes=("TP.TURIZMYZSY.GK378331476", "TP.TURIZMYZSY.GK378331478"),
 )
 ```
 

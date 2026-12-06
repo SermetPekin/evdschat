@@ -1369,7 +1369,7 @@ def _formula_editor(catalog: dict[str, str]) -> None:
                 st.text_input("Output unit", key="indicator_unit", max_chars=80, width=180)
             st.text_area(
                 "Formula", key="indicator_formula", max_chars=500,
-                placeholder='100 * series("SERIES_A") / series("SERIES_B")',
+                placeholder='100 * series("TP.TURIZMYZSY.GK378331476") / series("TP.TURIZMYZSY.GK378331478")',
             )
             st.text_area("Description and assumptions", key="indicator_description", max_chars=2000)
             st.form_submit_button(
