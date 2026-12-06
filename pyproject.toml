@@ -1,13 +1,16 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "evdschat"
 version = "0.2.0"
 description = "Ask about the Turkish economy: AI-planned, locally calculated indicators from CBRT EVDS."
+authors = [{ name = "Sermet Pekin", email = "sermet.pekin@gmail.com" }]
 readme = "README.md"
 requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 keywords = ["economics", "evds", "tcmb", "cbrt", "turkey", "streamlit", "mcp", "seasonal-adjustment", "jdemetra", "tramo-seats"]
 classifiers = [
     "Programming Language :: Python :: 3",
