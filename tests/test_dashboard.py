@@ -661,6 +661,73 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(len(app.get("download_button")), 2)
         provider.assert_not_called()
 
+    def test_formula_playground_and_manual_editor_work_when_tcmb_mcp_is_not_connected(self):
+        self.status_patcher.stop()
+        disconnected_status = config.Status(
+            home=str(self.indicators_path.parent), evds_key=True, openai_key=False, tcmb_connected=False,
+            ai_provider="openai", ai_key=False, ai_model="gpt-6-luna",
+            provider_keys=(("openai", False), ("gemini", False), ("anthropic", False), ("mistral", False)),
+        )
+        months = pd.date_range("2023-01-01", "2024-03-01", freq="MS")
+        frame = pd.DataFrame({
+            "Tarih": months.strftime("%Y-%m"),
+            "TP.KKO2.IS.TOP": [75.0 + 0.1 * i for i in range(len(months))],
+        })
+        meta = {
+            "SERIE.CODE": "TP.KKO2.IS.TOP", "DATAGROUP.CODE": "bie_kko2",
+            "SERIE.NAME": "Manufacturing Capacity Utilization", "FREQUENCY.STR": "AYLIK", "UNIT": "puan",
+        }
+        with patch("evdschat.config.status", return_value=disconnected_status), patch(
+            "evdschat.ai.get_assistant"
+        ) as provider, patch("evdschat.evds_mcp.connect") as connect, patch(
+            "evdschat.evds.fetch_series_metadata", return_value=meta
+        ), patch("evdschat.evds.fetch_series", return_value=frame):
+            app = AppTest.from_file(str(DASHBOARD)).run()
+            self.assertFalse(app.exception)
+            # Dialog offers direct exit into Formula playground when EVDS key is set without MCP/AI.
+            app.button(key="setup-use-playground").click().run()
+            self.assertFalse(app.exception)
+            app.date_input[0].set_value(pd.Timestamp("2023-01-01").date())
+            app.date_input[1].set_value(pd.Timestamp("2024-03-31").date())
+            app.text_area(key="playground_code").set_value('kko = series("TP.KKO2.IS.TOP")')
+            button(app, "Run formula").click().run()
+            self.assertFalse(app.exception)
+            self.assertFalse(app.error)
+            self.assertEqual(len(app.metric), 1)
+            self.assertEqual(len(app.echarts_chart), 1)
+        provider.assert_not_called()
+        connect.assert_not_called()
+
+    def test_mcp_failure_during_search_offers_playground_and_keeps_app_functional(self):
+        from evdschat.evds_mcp import MCPError
+
+        months = pd.date_range("2023-01-01", "2024-03-01", freq="MS")
+        frame = pd.DataFrame({
+            "Tarih": months.strftime("%Y-%m"),
+            "TP.KKO2.IS.TOP": [75.0 + 0.1 * i for i in range(len(months))],
+        })
+        meta = {
+            "SERIE.CODE": "TP.KKO2.IS.TOP", "DATAGROUP.CODE": "bie_kko2",
+            "SERIE.NAME": "Manufacturing Capacity Utilization", "FREQUENCY.STR": "AYLIK", "UNIT": "puan",
+        }
+        with patch("evdschat.ai.get_assistant") as provider, patch(
+            "evdschat.evds.fetch_series_metadata", return_value=meta
+        ), patch("evdschat.evds.fetch_series", return_value=frame):
+            provider.return_value.suggest_indicator.side_effect = MCPError("Cannot reach the TCMB MCP server.")
+            app = AppTest.from_file(str(DASHBOARD)).run()
+            app.text_area(key="indicator_request").set_value("Capacity utilization")
+            button(app, "Search").click().run()
+            self.assertFalse(app.exception)
+            self.assertTrue(any(b.key == "search-error-open-playground" for b in app.button))
+            app.button(key="search-error-open-playground").click().run()
+            app.date_input[0].set_value(pd.Timestamp("2023-01-01").date())
+            app.date_input[1].set_value(pd.Timestamp("2024-03-31").date())
+            app.text_area(key="playground_code").set_value('kko = series("TP.KKO2.IS.TOP")')
+            button(app, "Run formula").click().run()
+            self.assertFalse(app.exception)
+            self.assertFalse(app.error)
+            self.assertEqual(len(app.metric), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

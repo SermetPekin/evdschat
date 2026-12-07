@@ -5,6 +5,7 @@ import hmac
 import json
 import os
 import tempfile
+import threading
 import time
 import webbrowser
 from contextlib import asynccontextmanager
@@ -156,6 +157,10 @@ async def discover_authorization_metadata() -> OAuthMetadata | None:
     return metadata
 
 
+class _ReusableHTTPServer(HTTPServer):
+    allow_reuse_address = True
+
+
 class OAuthCallback:
     """A bounded loopback callback with state verification and no URL logging."""
 
@@ -163,6 +168,7 @@ class OAuthCallback:
         self.expected_state = ""
         self.result: AuthorizationCodeResult | None = None
         self.failed = False
+        self._stop = threading.Event()
         callback = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -201,8 +207,14 @@ class OAuthCallback:
                 # Callback URLs contain authorization codes; never log them.
                 return
 
-        self.server = HTTPServer(("127.0.0.1", port), Handler)
-        self.server.timeout = 1
+        try:
+            self.server = _ReusableHTTPServer(("127.0.0.1", port), Handler)
+        except OSError:
+            raise MCPError(
+                f"Cannot start the local TCMB sign-in callback on port {port} (port may already be in use). "
+                "Wait a moment and retry, or use Formula playground directly with your EVDS API key."
+            ) from None
+        self.server.timeout = 0.5
 
     async def redirect(self, url: str) -> None:
         parsed = urlparse(url)
@@ -218,18 +230,77 @@ class OAuthCallback:
     async def receive(self) -> AuthorizationCodeResult:
         def wait():
             deadline = time.monotonic() + 180
-            while self.result is None and not self.failed and time.monotonic() < deadline:
-                self.server.handle_request()
+            while not self._stop.is_set() and self.result is None and not self.failed and time.monotonic() < deadline:
+                try:
+                    self.server.handle_request()
+                except OSError:
+                    if self._stop.is_set():
+                        break
+                    raise
+            if self._stop.is_set():
+                raise MCPAuthRequired("TCMB sign-in was cancelled.")
             if self.failed:
                 raise MCPAuthRequired("TCMB authorization was declined. Run login again when ready.")
             if self.result is None:
                 raise MCPAuthRequired("TCMB login timed out. Use Reconnect TCMB under About & connections to try again.")
             return self.result
 
-        return await asyncio.to_thread(wait)
+        try:
+            return await asyncio.to_thread(wait)
+        except asyncio.CancelledError:
+            self._stop.set()
+            raise
 
     def close(self) -> None:
+        self._stop.set()
         self.server.server_close()
+
+
+async def _check_server_reachable(timeout: float = 8.0) -> None:
+    """Fail fast when mcp.tcmb.gov.tr is down instead of hanging the browser OAuth flow."""
+    probe_url = f"https://{AUTH_HOST}/.well-known/oauth-protected-resource{urlparse(SERVER_URL).path}"
+    try:
+        async with httpx2.AsyncClient(timeout=httpx2.Timeout(timeout)) as client:
+            response = await client.get(probe_url)
+    except (httpx2.HTTPError, OSError):
+        raise MCPError(
+            "Cannot reach the TCMB MCP server right now. "
+            "Formula playground, Write your own formula, and Saved indicators still work directly with your EVDS API key."
+        ) from None
+    if response.status_code >= 500:
+        raise MCPError(
+            f"TCMB MCP server returned HTTP {response.status_code}. "
+            "Formula playground, Write your own formula, and Saved indicators still work directly with your EVDS API key."
+        )
+
+
+def _translate_exception_group(group: BaseExceptionGroup) -> MCPError:
+    """Convert any Exception leaves from anyio/MCP task groups into a clean MCPError."""
+    known, unexpected = group.split(Exception)
+    if unexpected is not None:
+        raise group
+    if known is not None and known.subgroup((MCPAuthRequired, OAuthFlowError)) is not None:
+        return MCPAuthRequired(
+            "TCMB sign-in has expired. Use Reconnect TCMB under About & connections (or run evdschat login)."
+        )
+
+    def first_application_error(error):
+        if isinstance(error, MCPError):
+            return error
+        if isinstance(error, BaseExceptionGroup):
+            for child in error.exceptions:
+                found = first_application_error(child)
+                if found is not None:
+                    return found
+        return None
+
+    application_error = first_application_error(known)
+    if application_error is not None:
+        return application_error
+    return MCPError(
+        "TCMB MCP connection or tool request failed. Check connectivity and retry "
+        "(Formula playground and Saved indicators still work directly with your EVDS API key)."
+    )
 
 
 @asynccontextmanager
@@ -254,7 +325,7 @@ async def open_session(*, callback: OAuthCallback | None = None):
         callback_handler=callback.receive if callback else None,
     )
     try:
-        async with httpx2.AsyncClient(auth=auth, timeout=httpx2.Timeout(30, read=60)) as client:
+        async with httpx2.AsyncClient(auth=auth, timeout=httpx2.Timeout(10, read=60)) as client:
             async with streamable_http_client(SERVER_URL, http_client=client) as streams:
                 async with ClientSession(
                     streams[0], streams[1], read_timeout_seconds=240 if callback else 60
@@ -262,34 +333,22 @@ async def open_session(*, callback: OAuthCallback | None = None):
                     await session.initialize()
                     yield session
     except BaseExceptionGroup as group:
-        known, unexpected = group.split((MCPError, OAuthFlowError, httpx2.HTTPError, SDKMCPError, OSError))
-        if unexpected is not None:
-            raise
-        if known is not None and known.subgroup((MCPAuthRequired, OAuthFlowError)) is not None:
-            raise MCPAuthRequired("TCMB sign-in has expired. Use Reconnect TCMB under About & connections (or run evdschat login).") from None
-        def first_application_error(error):
-            if isinstance(error, MCPError):
-                return error
-            if isinstance(error, BaseExceptionGroup):
-                for child in error.exceptions:
-                    found = first_application_error(child)
-                    if found is not None:
-                        return found
-            return None
-
-        application_error = first_application_error(known)
-        if application_error is not None:
-            raise application_error from None
-        raise MCPError("TCMB MCP connection or tool request failed. Check connectivity and retry.") from None
+        raise _translate_exception_group(group) from None
     except OAuthFlowError:
         raise MCPAuthRequired("TCMB sign-in has expired. Use Reconnect TCMB under About & connections (or run evdschat login).") from None
-    except (httpx2.HTTPError, SDKMCPError, OSError):
-        raise MCPError("TCMB MCP connection or tool request failed. Check connectivity and retry.") from None
+    except MCPError:
+        raise
+    except (httpx2.HTTPError, SDKMCPError, OSError, ValueError):
+        raise MCPError(
+            "TCMB MCP connection or tool request failed. Check connectivity and retry "
+            "(Formula playground and Saved indicators still work directly with your EVDS API key)."
+        ) from None
 
 
 def connect() -> None:
     """Run the browser OAuth sign-in and confirm the discovery tools; raises MCPError on failure."""
     async def authorize():
+        await _check_server_reachable()
         callback = OAuthCallback()
         try:
             async with open_session(callback=callback) as session:

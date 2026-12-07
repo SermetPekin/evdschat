@@ -135,6 +135,16 @@ def _setup_dialog() -> None:
         save_clicked = st.button("Save keys & model", type="primary", icon=":material/save:", key="setup-save")
         if current.ready and st.button("Done", type="tertiary", key="setup-done"):
             st.rerun()
+        elif current.evds_key and st.button(
+            "Use Formula playground",
+            type="secondary",
+            icon=":material/code:",
+            key="setup-use-playground",
+            help="Skip TCMB MCP / AI for now and run EVDS ticker formulas directly.",
+        ):
+            st.session_state["playground_open"] = True
+            st.session_state.pop("playground-expander", None)
+            st.rerun()
 
     if save_clicked:
         try:
@@ -154,18 +164,22 @@ def _setup_dialog() -> None:
             else:
                 st.success("Saved locally to `.env`.", icon=":material/check_circle:")
                 if not refreshed.tcmb_connected:
-                    st.caption("Next: connect the TCMB series catalog in Step 3 below.")
+                    st.caption(
+                        "Next: connect the TCMB series catalog in Step 3 for AI search — "
+                        "or close this dialog to use Formula playground and Saved indicators right now."
+                    )
 
-    st.markdown("**3 · TCMB series catalog (one-time sign-in)**")
+    st.markdown("**3 · TCMB series catalog (one-time sign-in, AI search only)**")
     st.caption(
-        "Opens the official TCMB OAuth page in your browser so the assistant can browse public series metadata."
+        "Opens the official TCMB OAuth page in your browser so the AI assistant can browse public series metadata. "
+        "Formula playground, Write your own formula, and Saved indicators do not need this step."
     )
     tcmb_label = "Reconnect TCMB catalog" if current.tcmb_connected else "Connect TCMB catalog"
     if st.button(tcmb_label, icon=":material/link:", key="setup-connect-tcmb", width="stretch"):
         try:
-            with st.spinner("Waiting for TCMB sign-in in your browser (up to 3 minutes)…"):
+            with st.spinner("Connecting to TCMB (browser sign-in opens if reachable)…"):
                 evds_mcp.connect()
-        except (evds_mcp.MCPError, OSError) as exc:
+        except (evds_mcp.MCPError, ValueError, RuntimeError, OSError) as exc:
             st.error(f"TCMB sign-in failed: {exc}")
             st.caption("If no browser tab opened on this machine, run `evdschat login` in a terminal.")
         else:
@@ -210,10 +224,23 @@ if not setup.ready:
         with st.container(horizontal=True, vertical_alignment="center", gap="small"):
             st.markdown(f":material/key: **Finish setup** — missing: {', '.join(missing)}.")
             st.space("stretch")
+            if setup.evds_key and st.button(
+                "Formula playground",
+                icon=":material/code:",
+                type="secondary",
+                key="banner-open-playground",
+                help="Run EVDS ticker formulas directly without TCMB MCP or AI.",
+            ):
+                st.session_state["playground_open"] = True
+                st.session_state.pop("playground-expander", None)
+                st.rerun()
             if st.button("Finish setup", type="primary", icon=":material/tune:", key="open-setup-banner"):
                 open_setup_dialog()
         if setup.evds_key:
-            st.caption("Your EVDS key is set. Finish connecting your AI provider and TCMB catalog to search indicators.")
+            st.caption(
+                "Your EVDS key is set — Formula playground, Write your own formula, and Saved indicators already work "
+                "without TCMB MCP or AI. Finish connecting to enable AI search."
+            )
         else:
             st.caption("Enter your keys in Setup (or run `evdschat setup` in a terminal). Keys stay in your local `.env`.")
 
@@ -256,9 +283,9 @@ with st.container(key="footer", horizontal=True, horizontal_alignment="center", 
         )
         if st.button("Reconnect TCMB", icon=":material/link:", key="footer-reconnect-tcmb", width="stretch"):
             try:
-                with st.spinner("Waiting for TCMB sign-in in your browser (up to 3 minutes)…"):
+                with st.spinner("Connecting to TCMB (browser sign-in opens if reachable)…"):
                     evds_mcp.connect()
-            except (evds_mcp.MCPError, OSError) as exc:
+            except (evds_mcp.MCPError, ValueError, RuntimeError, OSError) as exc:
                 st.error(f"TCMB sign-in failed: {exc}")
             else:
                 st.success("TCMB connected.", icon=":material/check_circle:")

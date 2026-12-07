@@ -99,3 +99,44 @@ class MCPCallbackTests(unittest.TestCase):
             self.assertEqual(callback.result.code, "test-code")
         finally:
             callback.close()
+
+    def test_callback_close_unblocks_receive_promptly(self):
+        import asyncio
+        from evdschat.evds_mcp import MCPAuthRequired
+
+        callback = OAuthCallback(port=0)
+        try:
+            started = time.monotonic()
+            timer = threading.Timer(0.1, callback.close)
+            timer.start()
+            try:
+                with self.assertRaisesRegex(MCPAuthRequired, "cancelled"):
+                    asyncio.run(callback.receive())
+            finally:
+                timer.cancel()
+            self.assertLess(time.monotonic() - started, 3.0)
+        finally:
+            callback.close()
+
+    def test_translate_exception_group_converts_unexpected_stream_errors_to_mcp_error(self):
+        from exceptiongroup import ExceptionGroup
+        from evdschat.evds_mcp import MCPAuthRequired, _translate_exception_group
+
+        stream_group = ExceptionGroup("task group", [ValueError("html 502"), RuntimeError("broken stream")])
+        translated = _translate_exception_group(stream_group)
+        self.assertIsInstance(translated, MCPError)
+        self.assertIn("Formula playground", str(translated))
+
+        auth_group = ExceptionGroup("task group", [MCPAuthRequired("expired")])
+        self.assertIsInstance(_translate_exception_group(auth_group), MCPAuthRequired)
+
+    def test_connect_fails_fast_when_tcmb_server_is_unreachable(self):
+        from unittest.mock import AsyncMock, patch
+        from evdschat import evds_mcp
+
+        with patch.object(
+            evds_mcp, "_check_server_reachable", new=AsyncMock(side_effect=MCPError("Cannot reach the TCMB MCP server"))
+        ), patch.object(evds_mcp, "OAuthCallback") as callback_cls:
+            with self.assertRaisesRegex(MCPError, "Cannot reach"):
+                evds_mcp.connect()
+        callback_cls.assert_not_called()

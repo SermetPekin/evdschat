@@ -781,14 +781,27 @@ def _error_recovery_actions(exc: Exception, key_prefix: str, open_setup: Callabl
         if open_setup is not None:
             if st.button("Open setup & AI settings", icon=":material/tune:", key=f"{key_prefix}-open-setup"):
                 open_setup()
+        if is_tcmb:
+            st.button(
+                "Open Formula playground",
+                icon=":material/code:",
+                key=f"{key_prefix}-open-playground",
+                on_click=_open_playground,
+                help="Run EVDS ticker formulas directly without TCMB MCP or AI.",
+            )
         if is_tcmb and st.button("Connect TCMB now", icon=":material/link:", key=f"{key_prefix}-connect-tcmb"):
             try:
-                with st.spinner("Waiting for TCMB sign-in in your browser (up to 3 minutes)…"):
+                with st.spinner("Connecting to TCMB (browser sign-in opens if reachable)…"):
                     connect_tcmb()
-            except (MCPError, OSError) as connect_exc:
+            except (MCPError, ValueError, RuntimeError, OSError) as connect_exc:
                 st.error(f"TCMB sign-in failed: {connect_exc}")
             else:
                 st.success("TCMB connected. Try your search again.", icon=":material/check_circle:")
+    if is_tcmb:
+        st.caption(
+            "TCMB MCP is only needed for AI series discovery — Formula playground, Write your own formula, "
+            "and Saved indicators work directly with your EVDS API key."
+        )
 
 
 def render_indicator_panel(
@@ -810,7 +823,12 @@ def render_indicator_panel(
 
     if (ask or find) and setup is not None and not setup.ready:
         st.info(
-            "Finish connecting your EVDS key, AI provider key, and TCMB catalog before searching.",
+            "Finish connecting your EVDS key, AI provider key, and TCMB catalog before searching."
+            + (
+                " Formula playground, Write your own formula, and Saved indicators already work with your EVDS key."
+                if setup.evds_key
+                else ""
+            ),
             title="Setup required", icon=":material/key:",
         )
         if open_setup is not None:
@@ -823,7 +841,7 @@ def render_indicator_panel(
         try:
             with st.spinner("Looking up EVDS series through the CBRT catalog…"):
                 st.session_state["evds_discovery"] = ai.discover_series(prompt, consent=consent)
-        except (ai.AIError, MCPError, OSError) as exc:
+        except (ai.AIError, MCPError, ValueError, RuntimeError, OSError) as exc:
             st.error(f"Series discovery failed: {exc}")
             _error_recovery_actions(exc, "find-error", open_setup)
 
@@ -1492,6 +1510,11 @@ PLAYGROUND_FUNCTIONS: dict[str, tuple[str, str, str]] = {
         'kko_trend = trend(series("TP.KKO2.IS.TOP"))',
     ),
 }
+
+
+def _open_playground() -> None:
+    st.session_state["playground_open"] = True
+    st.session_state.pop("playground-expander", None)
 
 
 def _toggle_playground() -> None:

@@ -29,6 +29,11 @@ class Status:
             object.__setattr__(self, "ai_key", self.openai_key if self.ai_provider == "openai" else False)
 
     @property
+    def evds_ready(self) -> bool:
+        """Enough to run Formula playground, manual formulas, and saved indicators without AI or TCMB MCP."""
+        return bool(self.evds_key)
+
+    @property
     def ready(self) -> bool:
         return bool(self.evds_key and self.ai_key and self.tcmb_connected)
 

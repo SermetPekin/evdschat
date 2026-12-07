@@ -89,7 +89,11 @@ def _status() -> int:
     print(f"TCMB discovery  : {'connected' if current.tcmb_connected else 'not connected'}")
     print(f"Seasonal adj.   : {'ready (demetrapy + Java)' if current.seasonal is None else 'unavailable — ' + current.seasonal}")
     if not current.ready:
-        print("\nRun `evdschat setup` (or configure keys in `evdschat app`) to finish setup.")
+        if current.evds_ready:
+            print("\nDirect EVDS mode is ready (Formula playground, evdschat.calc, saved indicators).")
+            print("Run `evdschat setup` or `evdschat login` when you also want AI + TCMB MCP search.")
+        else:
+            print("\nRun `evdschat setup` (or configure keys in `evdschat app`) to finish setup.")
     return 0 if current.ready else 1
 
 
