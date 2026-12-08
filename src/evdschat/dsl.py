@@ -269,10 +269,41 @@ def extract_series_codes(formula: str) -> list[str]:
     return codes
 
 
+_CELL_PREFIX = "__cell__."
+_FREQ_TO_EVDS = {
+    "daily": "GÜNLÜK",
+    "weekly": "HAFTALIK",
+    "monthly": "AYLIK",
+    "quarterly": "ÜÇ AYLIK",
+    "annual": "YILLIK",
+}
+
+
+def _infer_series_frequency(values: pd.Series) -> str:
+    """Infer native frequency ('daily', 'weekly', 'monthly', 'quarterly', 'annual') from a DatetimeIndex."""
+    import pandas as pd
+
+    idx = pd.DatetimeIndex(values.index).dropna().sort_values().unique()
+    if len(idx) < 2:
+        return "monthly"
+    deltas = idx.to_series().diff().dropna().dt.days
+    median_days = float(deltas.median())
+    if median_days <= 3:
+        return "daily"
+    if median_days <= 10:
+        return "weekly"
+    if median_days <= 45:
+        return "monthly"
+    if median_days <= 120:
+        return "quarterly"
+    return "annual"
+
+
 def parse_dsl(
     spec: str | Expr | Mapping[str, str | Expr],
     *,
     default_name: str = "value",
+    external_vars: Mapping[str, str] | None = None,
 ) -> tuple[dict[str, str], dict[str, str]]:
     """Parse a formula, multiline block, or mapping into `(canonical_formulas, inline_aggs)`.
 
@@ -280,15 +311,22 @@ def parse_dsl(
     Variables starting with `_` act as private helpers and are omitted from output columns.
     Optional `agg="..."` inside `series("CODE", agg="...")` is extracted into `inline_aggs`
     and stripped from the returned canonical formula strings.
+    When `external_vars` is supplied (mapping variable name -> series code), formulas may
+    reference those upstream variables directly by name.
     """
     inline_aggs: dict[str, str] = {}
+    base_env: dict[str, ast.expr] = {
+        var: ast.parse(f"series({code!r})", mode="eval").body
+        for var, code in (external_vars or {}).items()
+    }
 
     if isinstance(spec, Expr):
         try:
             tree = ast.parse(spec.formula, mode="eval")
         except SyntaxError as exc:
             raise ValueError(f"Invalid formula syntax: {exc.msg}") from exc
-        stripped, _ = _extract_and_strip_series_options(tree.body, inline_aggs)
+        expanded = _substitute_names(tree.body, base_env) if base_env else tree.body
+        stripped, _ = _extract_and_strip_series_options(expanded, inline_aggs)
         return {default_name: ast.unparse(stripped)}, inline_aggs
 
     if isinstance(spec, Mapping):
@@ -308,7 +346,8 @@ def parse_dsl(
                 tree = ast.parse(formula_str.strip(), mode="eval")
             except SyntaxError as exc:
                 raise ValueError(f"Invalid formula syntax for {clean!r}: {exc.msg}") from exc
-            stripped, _ = _extract_and_strip_series_options(tree.body, inline_aggs)
+            expanded = _substitute_names(tree.body, base_env) if base_env else tree.body
+            stripped, _ = _extract_and_strip_series_options(expanded, inline_aggs)
             parsed[clean] = ast.unparse(stripped)
         return parsed, inline_aggs
 
@@ -325,11 +364,12 @@ def parse_dsl(
         raise ValueError("Formula block contains no expressions.")
 
     if len(module.body) == 1 and isinstance(module.body[0], ast.Expr):
-        expanded = _substitute_names(module.body[0].value, {})
+        expanded = _substitute_names(module.body[0].value, base_env)
         stripped, _ = _extract_and_strip_series_options(expanded, inline_aggs)
         return {default_name: ast.unparse(stripped)}, inline_aggs
 
-    env: dict[str, ast.expr] = {}
+    env: dict[str, ast.expr] = dict(base_env)
+    local_names: set[str] = set()
     outputs: dict[str, str] = {}
     for stmt in module.body:
         if not isinstance(stmt, ast.Assign) or len(stmt.targets) != 1 or not isinstance(stmt.targets[0], ast.Name):
@@ -339,10 +379,11 @@ def parse_dsl(
         target = stmt.targets[0].id
         if target.casefold() == "period":
             raise ValueError("Output series name must not be 'period'.")
-        if target in env:
+        if target in local_names:
             raise ValueError(f"Duplicate formula name in block: {target!r}.")
         expanded = _substitute_names(stmt.value, env)
         env[target] = expanded
+        local_names.add(target)
         if not target.startswith("_"):
             stripped, _ = _extract_and_strip_series_options(expanded, inline_aggs)
             outputs[target] = ast.unparse(stripped)
@@ -501,6 +542,9 @@ def calc(
     aggregation: str | Mapping[str, str] | None = None,
     scale_units: bool = True,
     unit_overrides: Mapping[str, str] | None = None,
+    external_series: Mapping[str, pd.Series] | None = None,
+    external_units: Mapping[str, str] | None = None,
+    external_frequencies: Mapping[str, str] | None = None,
     data: pd.DataFrame | None = None,
     name: str | None = None,
 ) -> CalcResult:
@@ -539,7 +583,12 @@ def calc(
     if frequency is not None and frequency not in _VALID_FREQUENCIES:
         raise ValueError("frequency must be 'native', 'monthly', 'quarterly', or 'annual'.")
 
-    formulas, inline_aggs = parse_dsl(formula, default_name=name or "value")
+    external_vars = {
+        var: f"{_CELL_PREFIX}{var}"
+        for var in (external_series or {})
+        if isinstance(var, str) and var.isidentifier()
+    }
+    formulas, inline_aggs = parse_dsl(formula, default_name=name or "value", external_vars=external_vars)
     codes: list[str] = []
     seen_codes: set[str] = set()
     for expr_str in formulas.values():
@@ -605,7 +654,16 @@ def calc(
         if unknown_agg_codes:
             raise ValueError(f"aggregation references series not in formula: {', '.join(unknown_agg_codes)}")
 
-    paths.load_env()
+    external_code_map: dict[str, str] = {}
+    for code in codes:
+        if external_series:
+            if code.startswith(_CELL_PREFIX) and code[len(_CELL_PREFIX):] in external_series:
+                external_code_map[code] = code[len(_CELL_PREFIX):]
+            elif code in external_series:
+                external_code_map[code] = code
+
+    if any(code not in external_code_map for code in codes):
+        paths.load_env()
     warnings = []
     metadata_map: dict[str, dict[str, str]] = {}
     native_freqs: dict[str, str] = {}
@@ -613,6 +671,23 @@ def calc(
     names_map: dict[str, str] = {}
 
     for code in codes:
+        if code in external_code_map:
+            var = external_code_map[code]
+            ext_s = external_series[var]  # type: ignore[index]
+            ext_freq = (external_frequencies or {}).get(var)
+            native = ext_freq if ext_freq in RANK else _infer_series_frequency(ext_s)
+            freq_str = _FREQ_TO_EVDS.get(native, "AYLIK")
+            ext_unit = (external_units or {}).get(var, "") or "source units"
+            metadata_map[code] = {
+                "SERIE.CODE": var,
+                "SERIE.NAME": f"Notebook cell variable: {var}",
+                "FREQUENCY.STR": freq_str,
+                "UNIT": ext_unit,
+            }
+            native_freqs[code] = native
+            names_map[code] = f"Notebook cell variable: {var}"
+            raw_units[code] = ext_unit
+            continue
         meta = evds.fetch_series_metadata(code)
         metadata_map[code] = meta
         freq_str = meta.get("FREQUENCY.STR", "").strip().upper()
@@ -671,7 +746,11 @@ def calc(
         resolved_aggs[code] = agg
         freq_str = metadata_map[code]["FREQUENCY.STR"]
         raw_unit = raw_units[code]
-        if scale_units and raw_unit:
+        if code in external_code_map:
+            # Upstream notebook cell outputs are already in canonical units; never rescale again.
+            inputs.append(SeriesInput(code, names_map[code], freq_str, "ratio", agg))
+            resolved_units[code] = raw_unit or "source units"
+        elif scale_units and raw_unit:
             candidate = SeriesInput(code, names_map[code], freq_str, raw_unit, agg)
             try:
                 _, _, canonical = source_unit(candidate)
@@ -703,6 +782,16 @@ def calc(
     raw_frames: dict[str, pd.DataFrame] = {}
     aligned_cols: dict[str, pd.Series] = {}
     for source in inputs:
+        if source.code in external_code_map:
+            var = external_code_map[source.code]
+            ext_s = external_series[var].dropna()  # type: ignore[index]
+            ext_df = pd.DataFrame({
+                "period": pd.DatetimeIndex(ext_s.index),
+                source.code: pd.to_numeric(ext_s.to_numpy(), errors="raise").astype(float),
+            }).sort_values("period").reset_index(drop=True)
+            aligned_cols[source.code], notices = _align(ext_df, source, plan_freq, fetch_start, end_date)
+            warnings.extend(notices)
+            continue
         native = native_freqs[source.code]
         if native in SERVER_AGGREGATED and native != target and source.aggregation != "none":
             response = evds.fetch_series(

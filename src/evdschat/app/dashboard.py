@@ -1,16 +1,17 @@
-"""Streamlit entry point. Run with: evdschat app."""
+"""Streamlit entry point. Run with: evdschat app (or evdschat notebook)."""
 
+import os
 from urllib.parse import urlparse
 
 import streamlit as st
 
 from evdschat import config, evds_mcp, paths
 from evdschat.indicator_ui import render_indicator_panel
+from evdschat.notebook_ui import render_notebook_panel
 from evdschat.providers import PROVIDERS, active_model, get_provider
 
 
 st.set_page_config(
-    page_title="EVDSChat · Ask about the economy",
     page_icon=":material/query_stats:",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -188,14 +189,6 @@ def _setup_dialog() -> None:
                 st.rerun()
 
 
-if st.session_state.get("has_searched"):
-    with st.container(key="hero_compact", horizontal_alignment="center"):
-        st.title("EVDS:primary[Chat]", anchor=False, text_alignment="center")
-else:
-    with st.container(key="hero", horizontal_alignment="center"):
-        st.title("EVDS:primary[Chat]", anchor=False, text_alignment="center")
-        st.markdown(":gray[Ask about the economy. Get the number, the chart and the sources.]", text_alignment="center")
-
 setup = config.status()
 _dialog_opened = False
 
@@ -207,8 +200,10 @@ def open_setup_dialog() -> None:
         _setup_dialog()
 
 
-if not setup.ready:
-    if not st.session_state.get("onboarding_seen"):
+def _render_setup_banner(*, auto_open_dialog: bool) -> None:
+    if setup.ready:
+        return
+    if auto_open_dialog and not st.session_state.get("onboarding_seen"):
         st.session_state["onboarding_seen"] = True
         open_setup_dialog()
 
@@ -224,7 +219,7 @@ if not setup.ready:
         with st.container(horizontal=True, vertical_alignment="center", gap="small"):
             st.markdown(f":material/key: **Finish setup** — missing: {', '.join(missing)}.")
             st.space("stretch")
-            if setup.evds_key and st.button(
+            if setup.evds_key and auto_open_dialog and st.button(
                 "Formula playground",
                 icon=":material/code:",
                 type="secondary",
@@ -238,55 +233,110 @@ if not setup.ready:
                 open_setup_dialog()
         if setup.evds_key:
             st.caption(
-                "Your EVDS key is set — Formula playground, Write your own formula, and Saved indicators already work "
+                "Your EVDS key is set — Formula playground, Notebook Formula cells, and Saved indicators already work "
                 "without TCMB MCP or AI. Finish connecting to enable AI search."
             )
         else:
             st.caption("Enter your keys in Setup (or run `evdschat setup` in a terminal). Keys stay in your local `.env`.")
 
 
-render_indicator_panel(
-    None,
-    setup=setup,
-    open_setup=open_setup_dialog,
-)
+def _render_footer() -> None:
+    provider_label = PROVIDERS[setup.ai_provider].label if setup.ai_provider in PROVIDERS else setup.ai_provider
+    with st.container(key="footer", horizontal=True, horizontal_alignment="center", vertical_alignment="center", gap="small"):
+        st.caption("Data: CBRT EVDS · Discovery: TCMB MCP · Calculations run locally", width="content")
+        with st.popover(
+            "About & connections",
+            icon=":material/verified_user:" if setup.ready else ":material/info:",
+            type="tertiary",
+        ):
+            st.markdown(
+                f"**How it works.** Your question and public series metadata go to **{provider_label}** to choose "
+                "series and a formula. Observations are downloaded from EVDS and every calculation "
+                "runs locally. Keys stay in your local `.env`."
+            )
+            with st.container(horizontal=True, gap="small"):
+                for ok, label in (
+                    (setup.evds_key, "EVDS key"),
+                    (bool(setup.ai_key), f"{provider_label} key"),
+                    (setup.tcmb_connected, "TCMB"),
+                    (setup.seasonal is None, "Seasonal adjustment"),
+                ):
+                    st.badge(
+                        label, icon=":material/check:" if ok else ":material/close:", color="green" if ok else "red",
+                    )
+            st.caption(f"AI: `{provider_label}` (`{setup.ai_model}`) · Settings folder: `{setup.home}`")
+            if st.button("AI & API key settings", icon=":material/tune:", key="open-setup-footer", width="stretch"):
+                open_setup_dialog()
+            st.caption(
+                "TCMB discovery signs in once and then renews itself. Reconnect only if search reports "
+                "that sign-in expired; a TCMB page opens in your browser."
+            )
+            if st.button("Reconnect TCMB", icon=":material/link:", key="footer-reconnect-tcmb", width="stretch"):
+                try:
+                    with st.spinner("Connecting to TCMB (browser sign-in opens if reachable)…"):
+                        evds_mcp.connect()
+                except (evds_mcp.MCPError, ValueError, RuntimeError, OSError) as exc:
+                    st.error(f"TCMB sign-in failed: {exc}")
+                else:
+                    st.success("TCMB connected.", icon=":material/check_circle:")
+            st.caption("Or run `evdschat login` in a terminal.")
 
-provider_label = PROVIDERS[setup.ai_provider].label if setup.ai_provider in PROVIDERS else setup.ai_provider
-with st.container(key="footer", horizontal=True, horizontal_alignment="center", vertical_alignment="center", gap="small"):
-    st.caption("Data: CBRT EVDS · Discovery: TCMB MCP · Calculations run locally", width="content")
-    with st.popover(
-        "About & connections",
-        icon=":material/verified_user:" if setup.ready else ":material/info:",
-        type="tertiary",
-    ):
-        st.markdown(
-            f"**How it works.** Your question and public series metadata go to **{provider_label}** to choose "
-            "series and a formula. Observations are downloaded from EVDS and every calculation "
-            "runs locally. Keys stay in your local `.env`."
-        )
-        with st.container(horizontal=True, gap="small"):
-            for ok, label in (
-                (setup.evds_key, "EVDS key"),
-                (bool(setup.ai_key), f"{provider_label} key"),
-                (setup.tcmb_connected, "TCMB"),
-                (setup.seasonal is None, "Seasonal adjustment"),
-            ):
-                st.badge(
-                    label, icon=":material/check:" if ok else ":material/close:", color="green" if ok else "red",
-                )
-        st.caption(f"AI: `{provider_label}` (`{setup.ai_model}`) · Settings folder: `{setup.home}`")
-        if st.button("AI & API key settings", icon=":material/tune:", key="open-setup-footer", width="stretch"):
-            open_setup_dialog()
-        st.caption(
-            "TCMB discovery signs in once and then renews itself. Reconnect only if search reports "
-            "that sign-in expired; a TCMB page opens in your browser."
-        )
-        if st.button("Reconnect TCMB", icon=":material/link:", key="footer-reconnect-tcmb", width="stretch"):
-            try:
-                with st.spinner("Connecting to TCMB (browser sign-in opens if reachable)…"):
-                    evds_mcp.connect()
-            except (evds_mcp.MCPError, ValueError, RuntimeError, OSError) as exc:
-                st.error(f"TCMB sign-in failed: {exc}")
-            else:
-                st.success("TCMB connected.", icon=":material/check_circle:")
-        st.caption("Or run `evdschat login` in a terminal.")
+
+def _search_page() -> None:
+    if st.session_state.get("has_searched"):
+        with st.container(key="hero_compact", horizontal_alignment="center"):
+            st.title("EVDS:primary[Chat]", anchor=False, text_alignment="center")
+    else:
+        with st.container(key="hero", horizontal_alignment="center"):
+            st.title("EVDS:primary[Chat]", anchor=False, text_alignment="center")
+            st.markdown(":gray[Ask about the economy. Get the number, the chart and the sources.]", text_alignment="center")
+
+    _render_setup_banner(auto_open_dialog=True)
+    render_indicator_panel(
+        None,
+        setup=setup,
+        open_setup=open_setup_dialog,
+    )
+    _render_footer()
+
+
+def _notebook_page() -> None:
+    with st.container(key="hero_compact", horizontal_alignment="center"):
+        st.title("EVDS:primary[Notebook]", anchor=False, text_alignment="center")
+    _render_setup_banner(auto_open_dialog=False)
+    render_notebook_panel(
+        setup=setup,
+        open_setup=open_setup_dialog,
+    )
+    _render_footer()
+
+
+_start_in_notebook = os.environ.get("EVDSCHAT_START_PAGE", "").strip().lower() == "notebook"
+_current_page = st.navigation(
+    [
+        st.Page(
+            _search_page,
+            title="Search",
+            icon=":material/search:",
+            url_path="search",
+            default=not _start_in_notebook,
+            help=(
+                "Ask a question about the Turkish economy, run quick EVDS formulas in Formula playground, "
+                "and monitor saved indicators."
+            ),
+        ),
+        st.Page(
+            _notebook_page,
+            title="Notebook",
+            icon=":material/menu_book:",
+            url_path="notebook",
+            default=_start_in_notebook,
+            help=(
+                "Jupyter-style sequential research workspace: combine AI Question, Formula, Note, and "
+                "Saved indicator cells with cell chaining and .ipynb / Markdown export."
+            ),
+        ),
+    ],
+    position="top",
+)
+_current_page.run()

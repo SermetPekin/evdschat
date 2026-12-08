@@ -10,7 +10,7 @@ from pathlib import Path
 from evdschat import __version__, paths
 from evdschat.evds import update
 
-COMMANDS = {"app", "setup", "login", "status", "update", "refresh-saved", "prune-runs"}
+COMMANDS = {"app", "notebook", "setup", "login", "status", "update", "refresh-saved", "prune-runs"}
 APP_SCRIPT = Path(__file__).resolve().parent / "app" / "dashboard.py"
 
 
@@ -26,6 +26,12 @@ def _parser() -> argparse.ArgumentParser:
     app = commands.add_parser("app", help="Open the dashboard in your browser.")
     app.add_argument("--port", type=int, default=None)
     app.add_argument(
+        "--host", default="127.0.0.1",
+        help="Address to listen on (default: this computer only). Others on your network could use your API keys if exposed.",
+    )
+    nb = commands.add_parser("notebook", help="Open the Jupyter-style research notebook window in your browser.")
+    nb.add_argument("--port", type=int, default=None)
+    nb.add_argument(
         "--host", default="127.0.0.1",
         help="Address to listen on (default: this computer only). Others on your network could use your API keys if exposed.",
     )
@@ -59,12 +65,12 @@ def _update(args) -> int:
     return 0
 
 
-def _app(args) -> int:
+def _app(args, *, start_page: str = "search") -> int:
     command = [sys.executable, "-m", "streamlit", "run", str(APP_SCRIPT), f"--server.address={args.host}"]
     if args.port:
         command.append(f"--server.port={args.port}")
     # Pin the resolved home so the app reads the same .env, tokens and data as this command.
-    env = {**os.environ, "EVDSCHAT_HOME": str(paths.home())}
+    env = {**os.environ, "EVDSCHAT_HOME": str(paths.home()), "EVDSCHAT_START_PAGE": start_page}
     try:
         return subprocess.call(command, env=env)
     except KeyboardInterrupt:
@@ -121,7 +127,9 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     paths.load_env()
     if args.command == "app":
-        return _app(args)
+        return _app(args, start_page="search")
+    if args.command == "notebook":
+        return _app(args, start_page="notebook")
     if args.command == "setup":
         from evdschat.config import run_setup
         return run_setup()
