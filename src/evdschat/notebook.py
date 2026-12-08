@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -592,8 +593,201 @@ def delete_notebook(path: Path, root: Path | None = None) -> None:
 def _source_lines(text: str) -> list[str]:
     if not text:
         return []
-    lines = text.splitlines(keepends=True)
-    return lines
+    return text.splitlines(keepends=True)
+
+
+_DSL_IMPORT_ORDER = (
+    "ask",
+    "calc",
+    "series",
+    "lag",
+    "pct_change",
+    "rolling_mean",
+    "rolling_sum",
+    "rebase",
+    "real",
+    "sa",
+    "trend",
+)
+
+
+def _referenced_names(code: str) -> set[str]:
+    try:
+        tree = ast.parse(code, mode="exec")
+    except SyntaxError:
+        return set()
+    return {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+
+
+def _result_var_name(preferred: str, reserved: set[str]) -> str:
+    candidate = preferred
+    if candidate in reserved:
+        candidate = f"{preferred}_res"
+    n = 2
+    while candidate in reserved:
+        candidate = f"{preferred}_res_{n}"
+        n += 1
+    return candidate
+
+
+def _format_calc_call(
+    target_expr: str,
+    *,
+    result_var: str,
+    title: str,
+    name_arg: str | None = None,
+    frequency: str | None = None,
+    scale_units: bool = True,
+    unit_overrides: Mapping[str, str] | None = None,
+    external_var_names: Sequence[str] = (),
+) -> str:
+    args = [target_expr]
+    if name_arg:
+        args.append(f"name={name_arg!r}")
+    args.append("start=START")
+    args.append("end=END")
+    if frequency:
+        args.append(f"frequency={frequency!r}")
+    if not scale_units:
+        args.append("scale_units=False")
+    if unit_overrides:
+        args.append(f"unit_overrides={dict(unit_overrides)!r}")
+    if external_var_names:
+        mapping = ", ".join(f"{var!r}: {var}" for var in external_var_names)
+        args.append(f"external_series={{{mapping}}}")
+
+    single_line = f"{result_var} = calc({', '.join(args)})"
+    if len(single_line) <= 88 and "\n" not in single_line:
+        call_block = single_line
+    else:
+        indented = ",\n    ".join(args)
+        call_block = f"{result_var} = calc(\n    {indented},\n)"
+    return (
+        f"{call_block}\n"
+        f"{result_var}.frame.plot(title={title!r})\n"
+        f"{result_var}.frame.tail()"
+    )
+
+
+def _compile_dsl_block_to_python(
+    body_text: str,
+    *,
+    cell_var: str,
+    display_title: str,
+    frequency: str | None = None,
+    scale_units: bool = True,
+    unit_overrides: Mapping[str, str] | None = None,
+    series_vars: set[str] | None = None,
+) -> tuple[str, list[str]]:
+    """Compile a Formula / verified indicator block into idiomatic Python using evdschat DSL."""
+    import textwrap
+
+    cleaned = textwrap.dedent(body_text).strip()
+    if not cleaned:
+        return f"# Empty formula cell ({cell_var})", []
+
+    try:
+        module = ast.parse(cleaned, mode="exec")
+    except SyntaxError:
+        res_var = f"{cell_var}_res"
+        code = _format_calc_call(
+            f'"""\n{cleaned}\n"""',
+            result_var=res_var,
+            title=display_title,
+            name_arg=cell_var,
+            frequency=frequency,
+            scale_units=scale_units,
+            unit_overrides=unit_overrides,
+        )
+        return code, [cell_var]
+
+    used_series_vars = sorted(_referenced_names(cleaned) & (series_vars or set()))
+
+    # If the cell chains off a pd.Series from an un-executed ask() cell, keep string block + external_series
+    if used_series_vars:
+        res_var = f"{cell_var}_res"
+        code = _format_calc_call(
+            f'"""\n{cleaned}\n"""',
+            result_var=res_var,
+            title=display_title,
+            name_arg=cell_var,
+            frequency=frequency,
+            scale_units=scale_units,
+            unit_overrides=unit_overrides,
+            external_var_names=used_series_vars,
+        )
+        exported = [
+            stmt.targets[0].id
+            for stmt in module.body
+            if isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+            and not stmt.targets[0].id.startswith("_")
+        ] or [cell_var]
+        if len(exported) == 1:
+            code += f"\n{exported[0]} = {res_var}.values"
+        else:
+            code += "\n" + "\n".join(f"{name} = {res_var}[{name!r}]" for name in exported)
+        return code, exported
+
+    # Single expression -> bind to `cell_var = <expr>` while preserving leading `#` comments
+    if len(module.body) == 1 and isinstance(module.body[0], ast.Expr):
+        lines = cleaned.splitlines()
+        comment_lines: list[str] = []
+        expr_lines: list[str] = []
+        for line in lines:
+            if not expr_lines and (not line.strip() or line.lstrip().startswith("#")):
+                comment_lines.append(line)
+            else:
+                expr_lines.append(line)
+        expr_body = "\n".join(expr_lines).strip()
+        prefix = ("\n".join(comment_lines).rstrip() + "\n") if any(l.strip() for l in comment_lines) else ""
+        if "\n" in expr_body:
+            binding = f"{prefix}{cell_var} = (\n    " + "\n    ".join(expr_body.splitlines()) + "\n)"
+        else:
+            binding = f"{prefix}{cell_var} = {expr_body}"
+        res_var = _result_var_name(cell_var, {cell_var})
+        calc_block = _format_calc_call(
+            cell_var,
+            result_var=res_var,
+            title=display_title,
+            name_arg=cell_var,
+            frequency=frequency,
+            scale_units=scale_units,
+            unit_overrides=unit_overrides,
+        )
+        return f"{binding}\n\n{calc_block}", [cell_var]
+
+    # Multi-line `name = expr` block -> already valid Python DSL!
+    assigned = [
+        stmt.targets[0].id
+        for stmt in module.body
+        if isinstance(stmt, ast.Assign)
+        and len(stmt.targets) == 1
+        and isinstance(stmt.targets[0], ast.Name)
+    ]
+    public = [name for name in assigned if not name.startswith("_")]
+    reserved = set(assigned)
+    res_var = _result_var_name(cell_var, reserved)
+
+    if len(public) == 1:
+        target_expr = public[0]
+        name_arg = public[0]
+    else:
+        pairs = ", ".join(f"{name!r}: {name}" for name in public)
+        target_expr = f"{{{pairs}}}"
+        name_arg = None
+
+    calc_block = _format_calc_call(
+        target_expr,
+        result_var=res_var,
+        title=display_title,
+        name_arg=name_arg,
+        frequency=frequency,
+        scale_units=scale_units,
+        unit_overrides=unit_overrides,
+    )
+    return f"{cleaned}\n\n{calc_block}", public
 
 
 def export_ipynb(
@@ -604,7 +798,121 @@ def export_ipynb(
     end: date,
     saved_indicators: Mapping[str, Indicator] | None = None,
 ) -> str:
-    """Export the research notebook as a runnable nbformat 4.5 Jupyter `.ipynb` file."""
+    """Export the research notebook as a clean, idiomatic nbformat 4.5 Jupyter `.ipynb` file."""
+    body_cells: list[dict[str, Any]] = []
+    used_symbols: set[str] = set()
+    series_vars: set[str] = set()
+
+    for idx, cell in enumerate(nb.cells):
+        out = outputs.get(cell.id)
+        if cell.kind == "markdown":
+            body_cells.append({
+                "cell_type": "markdown",
+                "metadata": {},
+                "source": _source_lines(cell.content),
+            })
+            continue
+
+        cell_var = safe_var_name(cell.title, f"cell_{idx + 1}")
+        display_title = cell.title.strip() or cell_var
+
+        if cell.kind == "formula":
+            code, exported = _compile_dsl_block_to_python(
+                cell.content,
+                cell_var=cell_var,
+                display_title=display_title,
+                frequency=cell.frequency,
+                scale_units=cell.scale_units,
+                unit_overrides=cell.unit_overrides or None,
+                series_vars=series_vars,
+            )
+            if _referenced_names(cell.content) & series_vars:
+                series_vars.update(exported)
+            else:
+                series_vars.difference_update(exported)
+            used_symbols.update(_referenced_names(code))
+            body_cells.append({
+                "cell_type": "code",
+                "execution_count": out.execution_count if out and out.execution_count else None,
+                "metadata": {},
+                "outputs": [],
+                "source": _source_lines(code),
+            })
+            continue
+
+        if cell.kind == "question":
+            if out is not None and out.calculation is not None:
+                indicator = out.calculation.indicator
+                formula_text, freq, overrides = formula_from_calculation(indicator)
+                header = f"# Question: {cell.content.strip()}\n" if cell.content.strip() else ""
+                code, exported = _compile_dsl_block_to_python(
+                    formula_text,
+                    cell_var=cell_var,
+                    display_title=indicator.name,
+                    frequency=freq,
+                    scale_units=True,
+                    unit_overrides=overrides or None,
+                    series_vars=set(),
+                )
+                code = f"{header}{code}"
+                series_vars.difference_update(exported)
+            else:
+                run_var = f"{cell_var}_run"
+                prompt_text = cell.content.strip()
+                code = (
+                    f"# Question: {prompt_text}\n"
+                    f"{run_var} = ask({prompt_text!r}, start=START, end=END)\n"
+                    f"{cell_var} = {run_var}.calculation.values\n"
+                    f"{cell_var}.plot(title={display_title!r})\n"
+                    f"{cell_var}.tail()"
+                )
+                series_vars.add(cell_var)
+            used_symbols.update(_referenced_names(code))
+            body_cells.append({
+                "cell_type": "code",
+                "execution_count": out.execution_count if out and out.execution_count else None,
+                "metadata": {},
+                "outputs": [],
+                "source": _source_lines(code),
+            })
+            continue
+
+        if cell.kind == "saved":
+            indicator = (saved_indicators or {}).get(cell.content.strip())
+            if indicator is None and out is not None and out.calculation is not None:
+                indicator = out.calculation.indicator
+            if indicator is not None:
+                formula_text, freq, overrides = formula_from_calculation(indicator)
+                var_name = safe_var_name(cell.title or indicator.name, f"cell_{idx + 1}")
+                code, exported = _compile_dsl_block_to_python(
+                    formula_text,
+                    cell_var=var_name,
+                    display_title=indicator.name,
+                    frequency=freq,
+                    scale_units=True,
+                    unit_overrides=overrides or None,
+                    series_vars=set(),
+                )
+                series_vars.difference_update(exported)
+                used_symbols.update(_referenced_names(code))
+            else:
+                code = f"# Saved indicator: {cell.content.strip()}"
+            body_cells.append({
+                "cell_type": "code",
+                "execution_count": out.execution_count if out and out.execution_count else None,
+                "metadata": {},
+                "outputs": [],
+                "source": _source_lines(code),
+            })
+
+    imports = [name for name in _DSL_IMPORT_ORDER if name in used_symbols]
+    import_line = f"from evdschat import {', '.join(imports)}\n\n" if imports else "import evdschat\n\n"
+    setup_source = (
+        f"{import_line}"
+        f'START = "{start.isoformat()}"\n'
+        f'END = "{end.isoformat()}"\n'
+    )
+
     jupyter_cells: list[dict[str, Any]] = [
         {
             "cell_type": "markdown",
@@ -619,104 +927,10 @@ def export_ipynb(
             "execution_count": None,
             "metadata": {},
             "outputs": [],
-            "source": _source_lines(
-                "import evdschat as ec\n\n"
-                f'START = "{start.isoformat()}"\n'
-                f'END = "{end.isoformat()}"\n'
-                "notebook_vars = {}\n"
-            ),
+            "source": _source_lines(setup_source),
         },
+        *body_cells,
     ]
-
-    for idx, cell in enumerate(nb.cells):
-        out = outputs.get(cell.id)
-        if cell.kind == "markdown":
-            jupyter_cells.append({
-                "cell_type": "markdown",
-                "metadata": {},
-                "source": _source_lines(cell.content),
-            })
-            continue
-
-        if cell.kind == "formula":
-            freq_arg = f', frequency="{cell.frequency}"' if cell.frequency else ""
-            scale_arg = "" if cell.scale_units else ", scale_units=False"
-            var_name = safe_var_name(cell.title, f"cell_{idx + 1}")
-            code = (
-                f'res_{var_name} = ec.calc(\n'
-                f'    """\n{cell.content}\n""",\n'
-                f"    start=START,\n"
-                f"    end=END{freq_arg}{scale_arg},\n"
-                f"    external_series=notebook_vars or None,\n"
-                f")\n"
-                f"notebook_vars.update(res_{var_name}.series)\n"
-                f"res_{var_name}.frame.tail()"
-            )
-            jupyter_cells.append({
-                "cell_type": "code",
-                "execution_count": out.execution_count if out and out.execution_count else None,
-                "metadata": {},
-                "outputs": [],
-                "source": _source_lines(code),
-            })
-            continue
-
-        if cell.kind == "question":
-            var_name = safe_var_name(cell.title, f"cell_{idx + 1}")
-            if out is not None and out.calculation is not None:
-                formula_text, freq, _ = formula_from_calculation(out.calculation.indicator)
-                freq_arg = f', frequency="{freq}"' if freq else ""
-                code = (
-                    f"# Question: {cell.content}\n"
-                    f'res_{var_name} = ec.calc(\n'
-                    f'    """\n{formula_text}\n""",\n'
-                    f"    start=START,\n"
-                    f"    end=END{freq_arg},\n"
-                    f")\n"
-                    f'notebook_vars["{var_name}"] = res_{var_name}.values\n'
-                    f"res_{var_name}.frame.tail()"
-                )
-            else:
-                code = (
-                    f'outcome_{var_name} = ec.ask({cell.content!r}, start=START, end=END)\n'
-                    f'if outcome_{var_name}.calculation is not None:\n'
-                    f'    notebook_vars["{var_name}"] = outcome_{var_name}.calculation.values\n'
-                    f'    display(outcome_{var_name}.calculation.values.tail())'
-                )
-            jupyter_cells.append({
-                "cell_type": "code",
-                "execution_count": out.execution_count if out and out.execution_count else None,
-                "metadata": {},
-                "outputs": [],
-                "source": _source_lines(code),
-            })
-            continue
-
-        if cell.kind == "saved":
-            var_name = safe_var_name(cell.title or cell.content, f"cell_{idx + 1}")
-            indicator = (saved_indicators or {}).get(cell.content.strip())
-            if indicator is not None:
-                formula_text, freq, _ = formula_from_calculation(indicator)
-                freq_arg = f', frequency="{freq}"' if freq else ""
-                code = (
-                    f"# Saved indicator: {indicator.name}\n"
-                    f'res_{var_name} = ec.calc(\n'
-                    f'    """\n{formula_text}\n""",\n'
-                    f"    start=START,\n"
-                    f"    end=END{freq_arg},\n"
-                    f")\n"
-                    f'notebook_vars["{var_name}"] = res_{var_name}.values\n'
-                    f"res_{var_name}.frame.tail()"
-                )
-            else:
-                code = f"# Saved indicator: {cell.content}\n"
-            jupyter_cells.append({
-                "cell_type": "code",
-                "execution_count": out.execution_count if out and out.execution_count else None,
-                "metadata": {},
-                "outputs": [],
-                "source": _source_lines(code),
-            })
 
     payload = {
         "nbformat": 4,

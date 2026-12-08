@@ -81,6 +81,15 @@ class NotebookEngineTests(unittest.TestCase):
             self.assertEqual(parsed_nb["nbformat"], 4)
             self.assertEqual(parsed_nb["nbformat_minor"], 5)
             self.assertGreaterEqual(len(parsed_nb["cells"]), len(doc.cells) + 2)
+            setup_src = "".join(parsed_nb["cells"][1]["source"])
+            self.assertIn("from evdschat import calc, series, pct_change, rolling_mean", setup_src)
+            self.assertNotIn("notebook_vars", setup_src)
+            code_sources = ["".join(c["source"]) for c in parsed_nb["cells"] if c["cell_type"] == "code"]
+            # Every generated code cell must be valid Python and free of triple-quoted DSL wrappers
+            import ast
+            for src in code_sources:
+                ast.parse(src, mode="exec")
+                self.assertNotIn('"""', src)
 
             md_text = nb_mod.export_markdown(doc, {}, start=date(2023, 1, 1), end=date(2024, 12, 31))
             self.assertIn(f"# {doc.name}", md_text)
@@ -94,6 +103,60 @@ class NotebookEngineTests(unittest.TestCase):
             outside.write_text("{}", encoding="utf-8")
             with self.assertRaises(ValueError):
                 nb_mod.delete_notebook(outside, root=root)
+
+    def test_exported_ipynb_dsl_cells_execute_sequentially_with_chaining(self):
+        doc = nb_mod.Notebook(
+            name="Chained Export Check",
+            cells=[
+                nb_mod.new_cell(
+                    "formula",
+                    title="kko_sectors",
+                    content='kko_inv = series("TP.KKO2.IS.INVE")\nkko_cons = series("TP.KKO2.IS.CONS")',
+                ),
+                nb_mod.new_cell(
+                    "formula",
+                    title="kko_spread",
+                    content="spread = kko_inv - kko_cons\nspread_3m = rolling_mean(spread, 3)",
+                ),
+            ],
+        )
+        ipynb_text = nb_mod.export_ipynb(doc, {}, start=date(2023, 1, 1), end=date(2024, 3, 31))
+        parsed_nb = json.loads(ipynb_text)
+        code_cells = ["".join(c["source"]) for c in parsed_nb["cells"] if c["cell_type"] == "code"]
+
+        months = pd.date_range("2022-01-01", "2024-03-01", freq="MS")
+        frames = {
+            "TP.KKO2.IS.INVE": pd.DataFrame({
+                "Tarih": months.strftime("%Y-%m"),
+                "TP.KKO2.IS.INVE": [76.0 + 0.2 * i for i in range(len(months))],
+            }),
+            "TP.KKO2.IS.CONS": pd.DataFrame({
+                "Tarih": months.strftime("%Y-%m"),
+                "TP.KKO2.IS.CONS": [72.0 + 0.1 * i for i in range(len(months))],
+            }),
+        }
+        metas = {
+            "TP.KKO2.IS.INVE": {
+                "SERIE.CODE": "TP.KKO2.IS.INVE", "SERIE.NAME": "Investment KKO",
+                "FREQUENCY.STR": "AYLIK", "UNIT": "puan",
+            },
+            "TP.KKO2.IS.CONS": {
+                "SERIE.CODE": "TP.KKO2.IS.CONS", "SERIE.NAME": "Consumer KKO",
+                "FREQUENCY.STR": "AYLIK", "UNIT": "puan",
+            },
+        }
+        ns: dict = {}
+        with patch("evdschat.paths.load_env"), patch(
+            "evdschat.evds.fetch_series_metadata", side_effect=lambda code: metas[code]
+        ), patch(
+            "evdschat.evds.fetch_series", side_effect=lambda start, end, *, codes, **kw: frames[codes[0]]
+        ), patch.object(pd.DataFrame, "plot", return_value=None):
+            for src in code_cells:
+                exec(compile(src, "<exported_ipynb>", "exec"), ns)
+        self.assertIn("kko_sectors", ns)
+        self.assertIn("kko_spread", ns)
+        self.assertEqual(list(ns["kko_spread"].frame.columns), ["spread", "spread_3m"])
+        self.assertEqual(len(ns["kko_spread"].frame.dropna()), 15)
 
     def test_cli_notebook_command_sets_start_page_env(self):
         with patch("evdschat.cli.subprocess.call", return_value=0) as call:
