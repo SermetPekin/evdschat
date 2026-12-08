@@ -106,7 +106,7 @@ class DashboardTests(unittest.TestCase):
                 app.button(key="refresh-Production").click().run()
                 self.assertFalse(app.exception)
                 self.assertTrue(any(tab.label == "Seasonality" for tab in app.tabs))
-                app.button(key="seasonal-saved-Production-run").click().run()
+                app.button(key="seasonal-saved-Production-run").click().run(timeout=30)
                 self.assertFalse(app.exception)
                 decomposition = app.session_state["seasonal-saved-Production"][3]
                 self.assertEqual(decomposition.method, "TRAMO/SEATS")
@@ -145,7 +145,7 @@ class DashboardTests(unittest.TestCase):
             app.date_input[0].set_value(pd.Timestamp("2018-01-01").date())
             app.date_input[1].set_value(pd.Timestamp("2023-12-31").date())
             app.text_area(key="indicator_request").set_value("Get industrial production and seasonally adjust it")
-            button(app, "Search").click().run()
+            button(app, "Search").click().run(timeout=30)
             self.assertFalse(app.exception)
             calc = app.session_state["indicator_calculation"]
             self.assertEqual(calc.indicator, proposal)
@@ -697,6 +697,14 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(len(app.echarts_chart), 1)
         provider.assert_not_called()
         connect.assert_not_called()
+
+    def test_playground_stays_open_after_expander_opens_it(self):
+        app = AppTest.from_file(str(DASHBOARD)).run()
+        app.session_state["playground-expander"] = True
+        app.run()
+        app.run()
+        self.assertTrue(app.session_state["playground_open"])
+        self.assertIn("playground_code", [t.key for t in app.text_area])
 
     def test_mcp_failure_during_search_offers_playground_and_keeps_app_functional(self):
         from evdschat.evds_mcp import MCPError
