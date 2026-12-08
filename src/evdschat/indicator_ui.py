@@ -1619,6 +1619,9 @@ def _playground_excel(result: dsl.CalcResult) -> bytes:
 
 def _formula_playground(start: date, end: date) -> None:
     if st.session_state.get("playground_open") or st.session_state.get("playground-expander"):
+        # The expander widget is not rendered while the panel is open, so Streamlit drops its state on this
+        # run; persist the open flag now or the panel (and the pasted formula) vanishes on the next rerun.
+        st.session_state["playground_open"] = True
         return
     expander = st.expander(
         "Formula playground · free EVDS box",

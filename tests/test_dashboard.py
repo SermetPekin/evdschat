@@ -698,6 +698,14 @@ class DashboardTests(unittest.TestCase):
         provider.assert_not_called()
         connect.assert_not_called()
 
+    def test_playground_stays_open_after_expander_opens_it(self):
+        app = AppTest.from_file(str(DASHBOARD)).run()
+        app.session_state["playground-expander"] = True
+        app.run()
+        app.run()
+        self.assertTrue(app.session_state["playground_open"])
+        self.assertIn("playground_code", [t.key for t in app.text_area])
+
     def test_mcp_failure_during_search_offers_playground_and_keeps_app_functional(self):
         from evdschat.evds_mcp import MCPError
 
