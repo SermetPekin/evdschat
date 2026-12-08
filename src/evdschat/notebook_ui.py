@@ -16,6 +16,7 @@ from evdschat.compare import compare
 from evdschat.indicator_ui import (
     DEFAULT_START,
     INDICATORS_PATH,
+    PLAYGROUND_EXAMPLES,
     PLAYGROUND_FUNCTIONS,
     RUNS_PATH,
     _format,
@@ -195,16 +196,56 @@ def _convert_question_to_formula(cell_id: str) -> None:
             return
 
 
+def _find_cell(cell_id: str) -> nb_mod.NotebookCell | None:
+    doc: nb_mod.Notebook | None = st.session_state.get("nb_doc")
+    if doc is None:
+        return None
+    for cell in doc.cells:
+        if cell.id == cell_id:
+            return cell
+    return None
+
+
 def _insert_var_into_formula(cell_id: str, pill_key: str) -> None:
-    choice = st.session_state.get(pill_key)
-    if not choice:
+    var_name = st.session_state.get(pill_key)
+    if not var_name or not isinstance(var_name, str):
         return
-    var_name = str(choice).split(" ", 1)[0].lstrip("+").strip()
     content_key = f"nb_cell_content_{cell_id}"
     current = str(st.session_state.get(content_key, ""))
     sep = "\n" if current.strip() and not current.endswith(("\n", " ", "(", "+", "-", "*", "/")) else ""
-    st.session_state[content_key] = f"{current}{sep}{var_name}" if current else var_name
+    updated = f"{current}{sep}{var_name}" if current else var_name
+    st.session_state[content_key] = updated
+    cell = _find_cell(cell_id)
+    if cell is not None:
+        cell.content = updated
     st.session_state[pill_key] = None
+
+
+def _insert_fn_into_formula(cell_id: str, pill_key: str) -> None:
+    choice = st.session_state.get(pill_key)
+    if choice and choice in PLAYGROUND_FUNCTIONS:
+        template = PLAYGROUND_FUNCTIONS[choice][2]
+        content_key = f"nb_cell_content_{cell_id}"
+        current = str(st.session_state.get(content_key, "")).rstrip()
+        updated = f"{current}\n{template}" if current else template
+        st.session_state[content_key] = updated
+        cell = _find_cell(cell_id)
+        if cell is not None:
+            cell.content = updated
+        st.session_state[pill_key] = None
+
+
+def _apply_example_to_formula(cell_id: str, pill_key: str) -> None:
+    choice = st.session_state.get(pill_key)
+    if choice and choice in PLAYGROUND_EXAMPLES:
+        snippet, freq = PLAYGROUND_EXAMPLES[choice]
+        st.session_state[f"nb_cell_content_{cell_id}"] = snippet
+        st.session_state[f"nb_cell_freq_{cell_id}"] = freq
+        cell = _find_cell(cell_id)
+        if cell is not None:
+            cell.content = snippet
+            cell.frequency = None if freq == "Auto (finest common)" else freq
+        st.session_state[pill_key] = None
 
 
 def _execute_single_cell(
@@ -864,19 +905,28 @@ def _render_cell(
             up_series, up_units, _ = nb_mod.upstream_context(doc.cells, outputs, index)
             if up_series:
                 pill_key = f"nb_insert_var_{cell.id}"
-                var_labels = [
-                    f"+ {var} ({up_units.get(var, 'series')})" for var in up_series
-                ]
                 with st.container(horizontal=True, vertical_alignment="center", gap="small"):
                     st.caption("From earlier cells:", width="content")
                     st.pills(
                         f"Insert earlier cell variable into cell {index + 1}",
-                        var_labels,
+                        list(up_series),
                         key=pill_key,
                         on_change=_insert_var_into_formula,
                         args=(cell.id, pill_key),
+                        format_func=lambda var, u=up_units: f"+ {var} ({u.get(var, 'series')})",
                         label_visibility="collapsed",
                     )
+
+            fn_pill_key = f"nb_insert_fn_{cell.id}"
+            st.pills(
+                f"Insert formula function into cell {index + 1}",
+                list(PLAYGROUND_FUNCTIONS),
+                key=fn_pill_key,
+                on_change=_insert_fn_into_formula,
+                args=(cell.id, fn_pill_key),
+                format_func=lambda label: f"+ {label}",
+                label_visibility="collapsed",
+            )
 
             st.text_area(
                 f"Formula cell {index + 1}",
@@ -899,6 +949,17 @@ def _render_cell(
                     key=f"nb_cell_scale_{cell.id}",
                 )
                 st.space("stretch")
+                with st.popover("Snippets", icon=":material/bolt:", type="tertiary"):
+                    st.caption("Load a ready EVDS formula snippet into this cell:")
+                    ex_pill_key = f"nb_example_{cell.id}"
+                    st.pills(
+                        f"Starter snippets for cell {index + 1}",
+                        list(PLAYGROUND_EXAMPLES),
+                        key=ex_pill_key,
+                        on_change=_apply_example_to_formula,
+                        args=(cell.id, ex_pill_key),
+                        label_visibility="collapsed",
+                    )
                 with st.popover("Functions", icon=":material/menu_book:", type="tertiary"):
                     st.dataframe(
                         pd.DataFrame(

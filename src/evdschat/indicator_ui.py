@@ -1702,39 +1702,38 @@ def _formula_playground_panel(start: date, end: date) -> None:
             format_func=lambda label: f"+ {label}",
             label_visibility="collapsed",
         )
-        with st.form("formula_playground_form", border=False):
-            st.text_area(
-                "Formula box",
-                key="playground_code",
-                height=160,
-                max_chars=4000,
-                label_visibility="collapsed",
-                placeholder=(
-                    '# Example: write one expression or multiple named lines\n'
-                    'raw    = series("TP.KKO2.IS.TOP")\n'
-                    'kko_sa = sa(raw)'
-                ),
+        st.text_area(
+            "Formula box",
+            key="playground_code",
+            height=160,
+            max_chars=4000,
+            label_visibility="collapsed",
+            placeholder=(
+                '# Example: write one expression or multiple named lines\n'
+                'raw    = series("TP.KKO2.IS.TOP")\n'
+                'kko_sa = sa(raw)'
+            ),
+        )
+        with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
+            st.selectbox(
+                "Target frequency",
+                ["Auto (finest common)", "monthly", "quarterly", "annual", "native"],
+                key="playground_frequency",
+                width=200,
             )
-            with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
-                st.selectbox(
-                    "Target frequency",
-                    ["Auto (finest common)", "monthly", "quarterly", "annual", "native"],
-                    key="playground_frequency",
-                    width=200,
-                )
-                st.toggle(
-                    "Scale EVDS units",
-                    value=True,
-                    key="playground_scale_units",
-                    help="Automatically scale prefixes such as bin TL → TRY or milyon USD → USD.",
-                )
-                st.space("stretch")
-                submitted = st.form_submit_button(
-                    "Run formula",
-                    type="primary",
-                    icon=":material/play_arrow:",
-                    key="playground-run",
-                )
+            st.toggle(
+                "Scale EVDS units",
+                value=True,
+                key="playground_scale_units",
+                help="Automatically scale prefixes such as bin TL → TRY or milyon USD → USD.",
+            )
+            st.space("stretch")
+            submitted = st.button(
+                "Run formula",
+                type="primary",
+                icon=":material/play_arrow:",
+                key="playground-run",
+            )
 
         if submitted:
             code_text = st.session_state.get("playground_code", "")

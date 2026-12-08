@@ -262,6 +262,57 @@ class NotebookAppTests(unittest.TestCase):
             self.assertEqual(outputs[doc.cells[1].id].status, "ok")
         provider.assert_not_called()
 
+    def test_ready_formula_buttons_and_upstream_var_pills_insert_into_matching_cell(self):
+        months = pd.date_range("2023-01-01", "2024-03-01", freq="MS")
+        frames = {
+            "TP.KKO2.IS.INVE": pd.DataFrame({
+                "Tarih": months.strftime("%Y-%m"),
+                "TP.KKO2.IS.INVE": [76.0 + 0.2 * i for i in range(len(months))],
+            }),
+            "TP.KKO2.IS.CONS": pd.DataFrame({
+                "Tarih": months.strftime("%Y-%m"),
+                "TP.KKO2.IS.CONS": [72.0 + 0.1 * i for i in range(len(months))],
+            }),
+        }
+        metas = {
+            "TP.KKO2.IS.INVE": {
+                "SERIE.CODE": "TP.KKO2.IS.INVE", "SERIE.NAME": "Investment KKO",
+                "FREQUENCY.STR": "AYLIK", "UNIT": "puan",
+            },
+            "TP.KKO2.IS.CONS": {
+                "SERIE.CODE": "TP.KKO2.IS.CONS", "SERIE.NAME": "Consumer KKO",
+                "FREQUENCY.STR": "AYLIK", "UNIT": "puan",
+            },
+        }
+        with patch.dict(os.environ, {"EVDSCHAT_START_PAGE": "notebook"}), patch(
+            "evdschat.evds.fetch_series_metadata", side_effect=lambda code: metas[code]
+        ), patch(
+            "evdschat.evds.fetch_series", side_effect=lambda start, end, *, codes, **kw: frames[codes[0]]
+        ):
+            app = AppTest.from_file(str(DASHBOARD)).run()
+            app.button(key="nb-tmpl-Blank").click().run()
+            app.button(key="nb-add-formula").click().run()
+            doc = app.session_state["nb_doc"]
+            cell1, cell2 = doc.cells[0], doc.cells[1]
+
+            # Ready function chip in cell 2 targets ONLY cell 2
+            app.pills(key=f"nb_insert_fn_{cell2.id}").set_value("pct_change()").run()
+            self.assertEqual(app.text_area(key=f"nb_cell_content_{cell1.id}").value, "")
+            self.assertIn("pct_change(", app.text_area(key=f"nb_cell_content_{cell2.id}").value)
+
+            # Ready snippet in cell 1 targets ONLY cell 1
+            app.pills(key=f"nb_example_{cell1.id}").set_value("KKO spread").run()
+            self.assertIn("TP.KKO2.IS.INVE", app.text_area(key=f"nb_cell_content_{cell1.id}").value)
+            self.assertNotIn("TP.KKO2.IS.INVE", app.text_area(key=f"nb_cell_content_{cell2.id}").value)
+
+            # Run cell 1, then click upstream variable pill in cell 2 -> inserts `spread` into cell 2
+            app.date_input[0].set_value(date(2023, 1, 1))
+            app.date_input[1].set_value(date(2024, 3, 31))
+            app.button(key=f"nb-run-{cell1.id}").click().run()
+            app.pills(key=f"nb_insert_var_{cell2.id}").set_value("spread").run()
+            self.assertFalse(app.exception)
+            self.assertIn("spread", app.text_area(key=f"nb_cell_content_{cell2.id}").value)
+
 
 if __name__ == "__main__":
     unittest.main()
