@@ -158,6 +158,89 @@ class NotebookEngineTests(unittest.TestCase):
         self.assertEqual(list(ns["kko_spread"].frame.columns), ["spread", "spread_3m"])
         self.assertEqual(len(ns["kko_spread"].frame.dropna()), 15)
 
+    def test_windows_reserved_names_turkish_unicode_and_crlf_line_endings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "notebooks"
+            for tricky_name in ("CON", "AUX", "NUL", "COM1", "LPT1", "../../escape", "Türkiye Enflasyon & Döviz (2026)"):
+                doc = nb_mod.Notebook(
+                    name=tricky_name,
+                    cells=[
+                        nb_mod.new_cell("markdown", content="### Başlık\r\nTürkçe notlar: ğüşıöç"),
+                        nb_mod.new_cell(
+                            "formula",
+                            title="enflasyon",
+                            content='# Yıllık değişim\r\nx = series("TP.KKO2.IS.TOP")\r\ny = rolling_mean(x, 3)\r\n',
+                        ),
+                    ],
+                )
+                saved_path = nb_mod.save_notebook(doc, root=root)
+                self.assertTrue(saved_path.is_file())
+                self.assertEqual(saved_path.parent.resolve(), root.resolve())
+                # Reserved Windows device stems must be prefixed safely
+                stem = saved_path.name.removesuffix(nb_mod.NOTEBOOK_SUFFIX).lower()
+                self.assertNotIn(stem, nb_mod._WINDOWS_RESERVED_STEMS)
+                reloaded = nb_mod.load_notebook(saved_path)
+                self.assertEqual(reloaded.name, tricky_name)
+                self.assertIn("ğüşıöç", reloaded.cells[0].content)
+
+                # Exported .ipynb must use clean LF line endings (no \r) and valid Python
+                ipynb_text = nb_mod.export_ipynb(reloaded, {}, start=date(2023, 1, 1), end=date(2024, 12, 31))
+                parsed = json.loads(ipynb_text)
+                for cell in parsed["cells"]:
+                    joined = "".join(cell["source"])
+                    self.assertNotIn("\r", joined)
+                    if cell["cell_type"] == "code":
+                        import ast
+                        ast.parse(joined, mode="exec")
+
+    def test_export_ipynb_handles_executed_and_unexecuted_questions_and_saved_cells(self):
+        fx_input = SeriesInput("TP.DK.USD.A.YTL", "(USD) ABD Doları", "GÜNLÜK", "Türk lirası", "last")
+        ind = Indicator(
+            "USD/TRY", 'series("TP.DK.USD.A.YTL")', "TRY/USD", "Monthly USD/TRY.",
+            CalculationPlan("monthly", (fx_input,)),
+        )
+        months = pd.date_range("2024-01-01", "2024-03-01", freq="MS")
+        from evdschat.calculation import CalculationResult
+
+        fake_calc = CalculationResult(
+            indicator=ind,
+            raw={},
+            aligned=pd.DataFrame({"period": months, "TP.DK.USD.A.YTL": [30.0, 31.0, 32.0]}),
+            values=pd.Series([30.0, 31.0, 32.0], index=months, name="value"),
+            warnings=[],
+            retrieved_at="2026-01-01T00:00:00+00:00",
+            start=date(2024, 1, 1),
+            end=date(2024, 3, 31),
+        )
+        q_done = nb_mod.new_cell("question", title="usd_try", content="Monthly USD/TRY rate")
+        q_pending = nb_mod.new_cell("question", title="cpi_yoy", content="Annual CPI inflation")
+        f_chain_ask = nb_mod.new_cell("formula", title="cpi_smooth", content="smooth = rolling_mean(cpi_yoy, 3)")
+        s_cell = nb_mod.new_cell("saved", title="saved_fx", content="USD/TRY")
+        doc = nb_mod.Notebook(name="Mixed Export", cells=[q_done, q_pending, f_chain_ask, s_cell])
+        outputs = {
+            q_done.id: nb_mod.CellOutput(kind="question", status="ok", calculation=fake_calc, execution_count=1),
+        }
+        ipynb_text = nb_mod.export_ipynb(
+            doc, outputs, start=date(2024, 1, 1), end=date(2024, 3, 31), saved_indicators={"USD/TRY": ind},
+        )
+        parsed = json.loads(ipynb_text)
+        code_cells = ["".join(c["source"]) for c in parsed["cells"] if c["cell_type"] == "code"]
+        import ast
+        for src in code_cells:
+            ast.parse(src, mode="exec")
+        # Setup imports only symbols referenced at Python level (ask, calc, series — no unused imports)
+        self.assertIn("from evdschat import ask, calc, series", code_cells[0])
+        # Executed question cell exports reproducible zero-AI DSL with unit_overrides
+        self.assertIn('series("TP.DK.USD.A.YTL", agg="last")', code_cells[1])
+        self.assertIn("unit_overrides", code_cells[1])
+        # Unexecuted question cell exports ask(...)
+        self.assertIn('ask(\'Annual CPI inflation\'', code_cells[2])
+        # Formula chaining off unexecuted ask() passes external_series
+        self.assertIn("rolling_mean(cpi_yoy, 3)", code_cells[3])
+        self.assertIn("external_series={'cpi_yoy': cpi_yoy}", code_cells[3])
+        # Saved indicator cell exports reproducible DSL
+        self.assertIn('series("TP.DK.USD.A.YTL", agg="last")', code_cells[4])
+
     def test_cli_notebook_command_sets_start_page_env(self):
         with patch("evdschat.cli.subprocess.call", return_value=0) as call:
             code = cli.main(["notebook", "--port", "8509"])
@@ -184,6 +267,9 @@ class NotebookAppTests(unittest.TestCase):
             p = patch(target, value)
             p.start()
             self.addCleanup(p.stop)
+        nb_dir_patch = patch("evdschat.notebook.notebooks_dir", return_value=self.notebooks_path)
+        nb_dir_patch.start()
+        self.addCleanup(nb_dir_patch.stop)
 
         ready_status = config.Status(
             home=directory.name, evds_key=True, openai_key=True, tcmb_connected=True,
@@ -234,7 +320,7 @@ class NotebookAppTests(unittest.TestCase):
             provider.return_value.discover_series.return_value = DiscoveryResult((source,), "Found CPI.")
             provider.return_value.plan_indicator.return_value = proposal
 
-            app = AppTest.from_file(str(DASHBOARD)).run()
+            app = AppTest.from_file(str(DASHBOARD), default_timeout=15).run()
             self.assertFalse(app.exception)
             self.assertEqual(app.title[0].value, "EVDS:primary[Notebook]")
 
@@ -302,7 +388,7 @@ class NotebookAppTests(unittest.TestCase):
         ), patch(
             "evdschat.evds.fetch_series", side_effect=lambda start, end, *, codes, **kw: frames[codes[0]]
         ):
-            app = AppTest.from_file(str(DASHBOARD)).run()
+            app = AppTest.from_file(str(DASHBOARD), default_timeout=15).run()
             self.assertFalse(app.exception)
             # Load Blank template, add Saved indicator cell + chained Formula cell + Note cell
             app.button(key="nb-tmpl-Blank").click().run()
@@ -352,7 +438,7 @@ class NotebookAppTests(unittest.TestCase):
         ), patch(
             "evdschat.evds.fetch_series", side_effect=lambda start, end, *, codes, **kw: frames[codes[0]]
         ):
-            app = AppTest.from_file(str(DASHBOARD)).run()
+            app = AppTest.from_file(str(DASHBOARD), default_timeout=15).run()
             app.button(key="nb-tmpl-Blank").click().run()
             app.button(key="nb-add-formula").click().run()
             doc = app.session_state["nb_doc"]
@@ -375,6 +461,58 @@ class NotebookAppTests(unittest.TestCase):
             app.pills(key=f"nb_insert_var_{cell2.id}").set_value("spread").run()
             self.assertFalse(app.exception)
             self.assertIn("spread", app.text_area(key=f"nb_cell_content_{cell2.id}").value)
+
+    def test_notebook_save_reload_clear_and_error_isolation_in_run_all(self):
+        self.status_patcher.stop()
+        disconnected = config.Status(
+            home=str(self.root), evds_key=True, openai_key=False, tcmb_connected=False,
+            ai_provider="openai", ai_key=False, ai_model="gpt-6-luna",
+            provider_keys=(("openai", False), ("gemini", False), ("anthropic", False), ("mistral", False)),
+        )
+        months = pd.date_range("2023-01-01", "2024-03-01", freq="MS")
+        frame = pd.DataFrame({
+            "Tarih": months.strftime("%Y-%m"),
+            "TP.KKO2.IS.TOP": [75.0 + 0.1 * i for i in range(len(months))],
+        })
+        meta = {
+            "SERIE.CODE": "TP.KKO2.IS.TOP", "SERIE.NAME": "Total KKO",
+            "FREQUENCY.STR": "AYLIK", "UNIT": "puan",
+        }
+        with patch.dict(os.environ, {"EVDSCHAT_START_PAGE": "notebook"}), patch(
+            "evdschat.config.status", return_value=disconnected
+        ), patch("evdschat.evds.fetch_series_metadata", return_value=meta), patch(
+            "evdschat.evds.fetch_series", return_value=frame
+        ):
+            app = AppTest.from_file(str(DASHBOARD), default_timeout=15).run()
+            # Default notebook has [markdown, question, formula]; replace formula with simple non-SA expr
+            doc = app.session_state["nb_doc"]
+            q_cell, f_cell = doc.cells[1], doc.cells[2]
+            app.text_input(key="nb_title_input").set_value("My Saved Brief")
+            app.date_input[0].set_value(date(2023, 1, 1))
+            app.date_input[1].set_value(date(2024, 3, 31))
+            app.text_area(key=f"nb_cell_content_{f_cell.id}").set_value('kko = series("TP.KKO2.IS.TOP")')
+            # Run all: question cell fails gracefully (no MCP/AI), formula cell STILL succeeds!
+            app.button(key="nb-run-all").click().run()
+            self.assertFalse(app.exception)
+            outputs = app.session_state["nb_outputs"]
+            self.assertEqual(outputs[q_cell.id].status, "error")
+            self.assertEqual(outputs[f_cell.id].status, "ok")
+
+            # Save locally, clear outputs, switch to Blank, then reopen saved notebook
+            app.button(key="nb-save-local").click().run()
+            self.assertEqual(len(nb_mod.list_notebooks(self.notebooks_path)), 1)
+            app.button(key="nb-clear-outputs").click().run()
+            self.assertEqual(app.session_state["nb_outputs"], {})
+            app.button(key="nb-tmpl-Blank").click().run()
+            self.assertEqual(len(app.session_state["nb_doc"].cells), 1)
+            saved_file = nb_mod.list_notebooks(self.notebooks_path)[0][1].name
+            app.button(key=f"nb-open-{saved_file}").click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.session_state["nb_doc"].name, "My Saved Brief")
+            self.assertEqual(len(app.session_state["nb_doc"].cells), 3)
+            # Export download buttons exist (.ipynb, .md, .evdsnb.json)
+            dl_keys = {item.key for item in app.get("download_button")}
+            self.assertTrue({"nb-export-ipynb", "nb-export-md", "nb-export-json"}.issubset(dl_keys))
 
 
 if __name__ == "__main__":

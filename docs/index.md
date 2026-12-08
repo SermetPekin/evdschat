@@ -13,6 +13,7 @@ html_theme.sidebar_secondary.remove: true
   </p>
   <div class="evds-pill-row">
     <span class="evds-pill">Search-first Dashboard</span>
+    <span class="evds-pill">Research Notebook</span>
     <span class="evds-pill">Free Formula Playground</span>
     <span class="evds-pill">Zero-AI Python DSL</span>
     <span class="evds-pill">Powered by evdspy &amp; demetrapy</span>
@@ -30,13 +31,11 @@ html_theme.sidebar_secondary.remove: true
 ::::{grid} 1 2 2 2
 :gutter: 3
 
-:::{grid-item-card} Search-First Dashboard & Formula Playground
+:::{grid-item-card} Search Dashboard, Notebook & Formula Playground
 :link: dashboard
 :link-type: doc
 
-Ask in plain Turkish or English, refine results in place (*"in USD"*, *"quarterly"*, *"seasonally adjusted"*),
-or open the front-and-center **Formula Playground** (with clickable `+ function()` chips and **Open in playground**
-handoff from any AI result) to chart & export EVDS tickers with zero AI calls.
+Ask in plain Turkish or English, refine results in place, open the front-and-center **Formula Playground**, or switch to the Jupyter-style **Research Notebook** (`evdschat notebook`) to chain sequential AI Question, Formula, Note, and Saved-indicator cells and export clean `.ipynb` notebooks.
 :::
 
 :::{grid-item-card} Python Formula DSL (`evdschat.calc`)

@@ -6,7 +6,8 @@ Installing EVDSChat provides the `evdschat` command (plus `evdschat-mcp-login` a
 
 | Command | Purpose |
 | --- | --- |
-| `evdschat app [--port N] [--host ADDR]` | Launch the Streamlit dashboard (binds to `127.0.0.1` by default) |
+| `evdschat app [--port N] [--host ADDR]` | Launch the Streamlit dashboard (`Search` · `Notebook` top nav; binds to `127.0.0.1` by default) |
+| `evdschat notebook [--port N] [--host ADDR]` | Launch directly in the Jupyter-style Research Notebook window |
 | `evdschat setup` | Interactive setup wizard for `EVDS_API_KEY`, AI provider/key, and TCMB login |
 | `evdschat login` | Sign in to TCMB series discovery (EVDS MCP OAuth 2.0 PKCE) |
 | `evdschat status` | Show resolved settings folder and check keys, TCMB, and `demetrapy`/Java (exit code `1` if incomplete) |

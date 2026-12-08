@@ -522,8 +522,17 @@ def notebooks_dir(root: Path | None = None) -> Path:
     return root if root is not None else (paths.data_dir() / "notebooks")
 
 
+_WINDOWS_RESERVED_STEMS = {
+    "con", "prn", "aux", "nul",
+    *(f"com{i}" for i in range(1, 10)),
+    *(f"lpt{i}" for i in range(1, 10)),
+}
+
+
 def _slug_filename(name: str) -> str:
     slug = safe_var_name(name, "notebook")[:80]
+    if slug.lower() in _WINDOWS_RESERVED_STEMS:
+        slug = f"nb_{slug}"
     return f"{slug}{NOTEBOOK_SUFFIX}"
 
 
@@ -593,7 +602,8 @@ def delete_notebook(path: Path, root: Path | None = None) -> None:
 def _source_lines(text: str) -> list[str]:
     if not text:
         return []
-    return text.splitlines(keepends=True)
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    return normalized.splitlines(keepends=True)
 
 
 _DSL_IMPORT_ORDER = (
@@ -682,7 +692,7 @@ def _compile_dsl_block_to_python(
     """Compile a Formula / verified indicator block into idiomatic Python using evdschat DSL."""
     import textwrap
 
-    cleaned = textwrap.dedent(body_text).strip()
+    cleaned = textwrap.dedent(body_text.replace("\r\n", "\n").replace("\r", "\n")).strip()
     if not cleaned:
         return f"# Empty formula cell ({cell_var})", []
 

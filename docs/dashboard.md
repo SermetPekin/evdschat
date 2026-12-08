@@ -3,7 +3,8 @@
 Launch the Streamlit dashboard locally (bound to `127.0.0.1` by default):
 
 ```bash
-evdschat app
+evdschat app          # opens on Search (top nav switches between Search and Notebook)
+evdschat notebook     # opens directly in the Jupyter-style Research Notebook window
 # Custom port:
 evdschat app --port 8502
 ```
@@ -60,7 +61,19 @@ Click **`Formula playground`** right under the search box to open a front-and-ce
 - **Interactive function helpers**: Click `+ series()`, `+ lag()`, `+ pct_change()`, `+ rolling_mean()`, `+ rolling_sum()`, `+ rebase()`, `+ real()`, `+ sa()`, or `+ trend()` to append a template line, or open **`Functions & syntax`** for the full quick-reference table.
 - **Instant outputs**: Click **Run formula** to fetch EVDS metadata and observations locally and inspect **KPI cards**, an interactive **Chart** (**Values** or **Indexed (100)**, auto-indexing when plotting >2 distinct units), the **Data** table with **CSV / Excel** downloads, and **Details** (resolved units, aggregations, canonical formulas, and warnings).
 
-## 4. Macro Monitor, Compare & Saved Library
+## 4. Jupyter-Style Research Notebook (`evdschat notebook`)
+
+Switch to **Notebook** in the top navigation bar (or launch directly with `evdschat notebook`) to build multi-step economic research briefs cell by cell:
+
+- **4 sequential cell types:**
+  - **Question · AI** — ask a natural-language question, inspect KPIs/chart/sources, refine in place, or **Convert to Formula cell** to turn it into an editable zero-AI cell below.
+  - **Formula · Zero AI** — write EVDS DSL expressions with per-cell ready `+ function()` chips, a **Snippets** popover, CSV/Excel downloads, and zero AI/MCP dependency.
+  - **Note (Markdown)** — add headings and commentary between charts with Edit / Render toggle.
+  - **Saved indicator** — embed any saved indicator from your library (loads cached runs automatically or recalculates live).
+- **Cell chaining (`From earlier cells:`):** Every executed Question, Formula, or Saved cell exports its named series downstream. Click an upstream variable chip in any later Formula cell — or reference it directly by name (e.g. `real_rate = series("TP.APIFON4", agg="mean") - cpi_yoy`) — and click **Run all** to execute top-to-bottom.
+- **Save, reload & export:** Save and reopen notebooks locally (`data/notebooks/*.evdsnb.json`), share/import `.evdsnb.json` files, or export clean, idiomatic **Jupyter `.ipynb`** notebooks (using real `evdschat` Python DSL expressions and `.frame.plot()`) and **Markdown reports (`.md`)**.
+
+## 5. Macro Monitor, Compare & Saved Library
 
 <div class="evds-shot">
   <img src="_static/ui-monitor.svg" alt="EVDSChat Macro Monitor, Compare Indicators and Saved Library">
@@ -70,7 +83,7 @@ Click **`Formula playground`** right under the search box to open a front-and-ce
 - **Compare Indicators**: Put up to 6 saved indicators on one chart in **Values** mode (up to two units on dual axes) or **Indexed (100)** mode (rebased to 100 at their first common period).
 - **Saved Indicators**: Stored locally in `data/indicators.sqlite3`. Each row reloads its latest cached run instantly (`O(1)` lookup, zero downloads); click **Recalculate** or **Refresh all** to fetch fresh observations including historical revisions. Use **Export** / **Import** to share JSON definitions (formulas and verified plans only — never keys or observations).
 
-## 5. Reports, Workbooks & Standalone Code Exports
+## 6. Reports, Workbooks & Standalone Code Exports
 
 Click **Download** on any result card to generate artifacts on demand:
 

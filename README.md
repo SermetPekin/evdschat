@@ -11,6 +11,7 @@
 Ask about the Turkish economy in plain language — or write concise, reproducible formulas in Python. EVDSChat finds the right CBRT EVDS series through TCMB's official MCP server, lets an AI model plan the calculation (sources, currency conversion, frequency alignment), then downloads observations via **[evdspy](https://github.com/SermetPekin/evdspy)** and calculates everything **locally** (including JDemetra+ seasonal adjustment via **[demetrapy](https://github.com/SermetPekin/demetrapy)**) — with the sources, assumptions and checks shown next to every number.
 
 - Search-first dashboard with follow-up refinements ("in USD", "quarterly", "real terms", "seasonally adjusted")
+- Jupyter-style **Research Notebook** window (`evdschat notebook` or top nav **Notebook**): sequential AI Question, zero-AI Formula, Note, and Saved-indicator cells with upstream variable chaining, local save/load (`.evdsnb.json`), and idiomatic `.ipynb` / Markdown export
 - Zero-AI Python formula DSL (`evdschat.calc`) + natural-language `evdschat.ask`
 - Local JDemetra+ seasonal adjustment (`TRAMO/SEATS` & `X-13`) with Turkish Bayram moving-holiday calendar
 - Saved indicator library & pinned Macro Monitor: recalculate, edit, delete, import/export
@@ -60,10 +61,11 @@ if it already contains a `.env` or `.evds-mcp/` (development checkouts); otherwi
 ### Commands
 
 ```text
-evdschat app [--port N] [--host ADDR]   dashboard (listens on 127.0.0.1 by default)
-evdschat setup                          keys + TCMB sign-in
-evdschat login                          TCMB sign-in only
-evdschat status                         what is configured (exit code 1 if incomplete)
+evdschat app [--port N] [--host ADDR]        dashboard (Search · Notebook top nav, listens on 127.0.0.1)
+evdschat notebook [--port N] [--host ADDR]   open directly in the Jupyter-style Research Notebook window
+evdschat setup                               keys + TCMB sign-in
+evdschat login                               TCMB sign-in only
+evdschat status                              what is configured (exit code 1 if incomplete)
 evdschat update --series CODE1 CODE2 --start 2020-01-01   export specified EVDS series to CSV
 evdschat refresh-saved --start 2015-01-01   recalculate every saved indicator
 ```
@@ -111,6 +113,7 @@ the search box), and click **Search** (or press Enter).
 Install the updated dependencies with `python -m pip install -e .`, then restart
 Streamlit.
 
+- **Research Notebook** (switch to **Notebook** in the top bar or run `evdschat notebook`): a Jupyter-style sequential workspace where you mix **AI Question** cells, zero-AI **Formula** cells (with per-cell `+ function()` buttons and starter snippets), **Markdown Note** cells, and **Saved indicator** cells. Later Formula cells can chain directly off named outputs from earlier cells, run sequentially with **Run all**, save/reload locally (`data/notebooks/*.evdsnb.json`), and export to clean, idiomatic EVDSChat Python DSL **Jupyter `.ipynb`** notebooks or **Markdown reports**.
 - **Formula playground** (launched directly from the **`Formula playground`** button under the search box, or via **`Open in playground`** on any AI result card) gives you a front-and-center monospace code box with starter snippets, clickable `+ series()` / `+ lag()` / `+ pct_change()` / `+ rolling_mean()` / `+ rolling_sum()` / `+ rebase()` / `+ real()` / `+ sa()` / `+ trend()` insert chips, a **`Functions & syntax`** reference popover, KPI cards, an interactive chart (Values or Indexed-to-100), and CSV/Excel downloads — **zero AI calls**, only `EVDS_API_KEY`.
 - **Write your own formula** builds a saved indicator plan directly from any EVDS
   ticker formula with **no AI key required**.
