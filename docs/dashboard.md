@@ -71,7 +71,7 @@ Switch to **Notebook** in the top navigation bar (or launch directly with `evdsc
   - **Note (Markdown)** — add headings and commentary between charts with Edit / Render toggle.
   - **Saved indicator** — embed any saved indicator from your library (loads cached runs automatically or recalculates live).
 - **Cell chaining (`From earlier cells:`):** Every executed Question, Formula, or Saved cell exports its named series downstream. Click an upstream variable chip in any later Formula cell — or reference it directly by name (e.g. `real_rate = series("TP.APIFON4", agg="mean") - cpi_yoy`) — and click **Run all** to execute top-to-bottom.
-- **Save, reload & export:** Save and reopen notebooks locally (`data/notebooks/*.evdsnb.json`), share/import `.evdsnb.json` files, or export clean, idiomatic **Jupyter `.ipynb`** notebooks (using real `evdschat` Python DSL expressions and `.frame.plot()`) and **Markdown reports (`.md`)**.
+- **Save, reload & export:** Save and reopen notebooks locally (`data/notebooks/*.evdsnb.json`), share and open (upload) existing `.evdsnb.json` files from the **Notebooks** menu, or export clean, idiomatic **Jupyter `.ipynb`** notebooks (using real `evdschat` Python DSL expressions and `.frame.plot()`) and **Markdown reports (`.md`)**.
 
 ## 5. Macro Monitor, Compare & Saved Library
 

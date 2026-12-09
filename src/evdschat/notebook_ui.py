@@ -702,15 +702,17 @@ def _render_toolbar(
 
                 st.divider()
                 upload = st.file_uploader(
-                    "Import notebook (.evdsnb.json)",
+                    "Open an existing notebook (.evdsnb.json)",
                     type=["json"],
                     key="nb-import-upload",
+                    help="Choose a notebook file saved or exported earlier; it opens immediately.",
                 )
-                if upload is not None and st.button("Load uploaded notebook", key="nb-import-btn", width="stretch"):
+                if upload is not None and st.session_state.get("nb_last_upload") != upload.file_id:
+                    st.session_state["nb_last_upload"] = upload.file_id
                     try:
                         loaded = nb_mod.deserialize_notebook(upload.getvalue().decode("utf-8"))
                     except (ValueError, UnicodeDecodeError) as exc:
-                        st.error(str(exc))
+                        st.error(f"Could not open `{upload.name}`: {exc}")
                     else:
                         st.session_state["nb_pending_load"] = loaded
                         st.rerun()
